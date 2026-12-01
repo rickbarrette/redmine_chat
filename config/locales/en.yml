@@ -1,0 +1,92 @@
+en:
+  permission_use_chat: Use chat
+  label_chat: Chat
+  label_chat_new: New chat
+  label_chat_search: Search chats
+  label_chat_no_conversations: No chats yet. Start one with New chat.
+  label_chat_pick_conversation: Pick a chat, or start a new one.
+  label_chat_start: Start chat
+  label_chat_group_name: "Group name (optional)"
+  label_chat_people: People
+  label_chat_send: Send
+  label_chat_message_placeholder: Message
+  label_chat_secret_placeholder: "Secret message: hidden until tapped, deleted after %{hours} hours"
+  label_chat_secret_message: Secret message
+  label_chat_secret_on: Secret
+  label_chat_reveal: Tap to reveal
+  label_chat_revealed_by: "Seen by %{names}"
+  label_chat_secret_expired: Secret message expired
+  label_chat_secret_expires: "Deletes itself %{time}"
+  label_chat_secret_files: "%{count} file(s)"
+  label_chat_deleted: Message deleted
+  label_chat_delete: Delete
+  label_chat_delete_confirm: Delete this message for everyone?
+  label_chat_typing: "%{name} is typing…"
+  label_chat_typing_many: Several people are typing…
+  label_chat_seen: Seen
+  label_chat_seen_by: "Seen by %{names}"
+  label_chat_load_older: Load older messages
+  label_chat_add_people: Add people
+  label_chat_rename: Rename
+  label_chat_mute: Mute
+  label_chat_unmute: Unmute
+  label_chat_leave: Leave chat
+  label_chat_leave_confirm: Leave this chat? You'll stop getting its messages.
+  label_chat_open_page: Open full page
+  label_chat_close: Close
+  label_chat_back: Back
+  label_chat_attach: Add files
+  label_chat_take_photo: Take photo
+  label_chat_remove: Remove
+  label_chat_uploading: "Uploading %{done} of %{total}…"
+  label_chat_shrinking: Shrinking photos…
+  label_chat_members: "%{count} people"
+  label_chat_open_issue: Open the issue
+  label_chat_today: Today
+  label_chat_yesterday: Yesterday
+  label_chat_notifications_enable: Turn on notifications on this device
+  label_chat_notifications_on: Notifications are on for this device.
+  label_chat_notifications_blocked: Notifications are blocked for this site in the browser's settings.
+  label_chat_notifications_ios: "On iPhone, notifications need Redmine on the home screen: Share › Add to Home Screen, then open it from there."
+  label_chat_offline: Reconnecting…
+  label_chat_files: Files
+  label_chat_new_message: New message
+  label_chat_reply: Reply in chat
+  label_chat_devices: Notifications on
+  label_chat_no_devices: No devices yet
+  label_chat_device_added: "added %{time}"
+  label_chat_email_no_push: "Email unread messages, only if no device has notifications on"
+  label_chat_email_always: Always email unread messages
+  label_chat_email_never: Never email chat messages
+  label_chat_key: Encryption key
+  label_chat_live: Devices
+  label_chat_needs_javascript: Chat needs JavaScript.
+  field_chat_email: Chat email
+  field_chat_sound: Sound with chat popups
+  button_chat_discuss: Discuss in chat
+  setting_chat_secret_hours: Secret messages last (hours)
+  setting_chat_email_delay_minutes: Email unread messages after (minutes)
+  text_chat_secret_hours: Secret messages and their files are deleted this long after they're sent.
+  text_chat_email_delay_minutes: "0: never email. Each person can choose in My account."
+  text_chat_key_env: Set by the REDMINE_CHAT_KEY environment variable.
+  text_chat_key_file: "Kept in %{path}."
+  text_chat_key_missing: "Made the first time someone sends a message, in %{path}."
+  text_chat_key_backup: "Messages are encrypted with this key and it isn't in the database: back it up with the files folder. Without it, chat history can't be read."
+  text_chat_live: "%{count} phone(s) and browser(s) get push notifications."
+  text_chat_joined: "%{name} joined"
+  text_chat_added: "%{name} added %{names}"
+  text_chat_left: "%{name} left"
+  text_chat_renamed: "%{name} renamed the chat to %{title}"
+  text_chat_name_cleared: "%{name} removed the chat's name"
+  mail_subject_chat_unread: "%{count} unread chat message(s): %{title}"
+  mail_body_chat_unread: "You have unread messages in %{title}:"
+  error_chat_empty: Write a message or add a file
+  error_chat_too_long: "Messages can be at most %{max} characters"
+  error_chat_pick_someone: Pick someone to chat with
+  error_chat_direct_only: "That can't be done in a direct chat"
+  error_chat_not_secret: That isn't a secret message
+  error_chat_secret_expired: That secret message has expired
+  error_chat_impersonating: "Secret messages can't be opened while signed in as someone else"
+  error_chat_no_file: No file was received
+  error_chat_send_failed: "Couldn't send: %{reason}"
+  error_chat_too_big: "%{name} is bigger than the %{max} limit"

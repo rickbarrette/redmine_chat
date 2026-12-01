@@ -1,0 +1,26 @@
+<% if RedmineChat.allowed?(user) %>
+  <fieldset class="box tabular chat-my-account">
+    <legend><%= l(:label_chat) %></legend>
+    <%= labelled_fields_for :pref, user.pref do |pref_fields| %>
+      <p><%= pref_fields.select :chat_email, RedmineChat::EMAIL_MODES.map { |m| [l("label_chat_email_#{m}"), m] } %></p>
+      <p><%= pref_fields.check_box :chat_sound %></p>
+    <% end %>
+    <p>
+      <label><%= l(:label_chat_devices) %></label>
+      <span class="chat-devices">
+        <% subscriptions = user.chat_push_subscriptions.order(:created_at).to_a %>
+        <% if subscriptions.empty? %>
+          <em><%= l(:label_chat_no_devices) %></em><br>
+        <% end %>
+        <% subscriptions.each do |subscription| %>
+          <%= subscription.device_name %>
+          <small>(<%= l(:label_chat_device_added, time: format_date(subscription.created_at)) %>)</small>
+          <%= link_to l(:label_chat_remove), chat_push_subscription_path(subscription), method: :delete,
+                      data: { confirm: l(:text_are_you_sure) }, class: 'icon-only icon-del', title: l(:label_chat_remove) %><br>
+        <% end %>
+        <button type="button" class="chat-enable-notifications" hidden><%= l(:label_chat_notifications_enable) %></button>
+        <em class="chat-notifications-state"></em>
+      </span>
+    </p>
+  </fieldset>
+<% end %>

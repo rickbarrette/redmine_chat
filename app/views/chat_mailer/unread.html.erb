@@ -1,0 +1,17 @@
+<p><%= l(:mail_body_chat_unread, title: @title) %></p>
+
+<% @messages.each do |message| %>
+  <p>
+    <strong><%= message.user.name %></strong> <small><%= format_time(message.created_at) %></small><br>
+    <% if message.secret? %>
+      <em>&#x1F512; <%= l(:label_chat_secret_message) %></em>
+    <% else %>
+      <%= simple_format(h(message.body), {}, sanitize: false) %>
+      <% message.attachments.each do |attachment| %>
+        &#x1F4CE; <%= attachment.filename %><br>
+      <% end %>
+    <% end %>
+  </p>
+<% end %>
+
+<p><%= link_to l(:label_chat_reply), @url %></p>

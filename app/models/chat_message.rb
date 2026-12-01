@@ -1,0 +1,187 @@
+#The MIT License (MIT)
+#
+#Copyright (c) 2026 rick barrette
+#
+#Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+#
+#The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+#
+#THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+# A message. The text is stored encrypted (RedmineChat::Crypto). A secret message is never shown in lists,
+# notifications or email: each person taps Reveal to see it (which is logged), and it is wiped, files and all,
+# when its lifetime is up.
+class ChatMessage < ApplicationRecord
+  include Redmine::I18n
+
+  KINDS = %w[text system].freeze
+  MAX_LENGTH = 10_000
+
+  belongs_to :conversation, class_name: 'ChatConversation', inverse_of: :messages
+  belongs_to :user
+  has_many :attachments, as: :container, dependent: :destroy
+  has_many :reveals, class_name: 'ChatSecretReveal', foreign_key: :message_id, inverse_of: :message,
+                     dependent: :delete_all
+
+  validates :kind, inclusion: { in: KINDS }
+  validate :has_text_or_files
+
+  before_create :set_expiry
+  after_create_commit :notify
+
+  scope :live, -> { where(deleted_at: nil) }
+  scope :expired_secrets, -> { where(secret: true).where(expires_at: ..Time.current).where.not(body_ciphertext: nil) }
+
+  # Wipes secret messages past their lifetime. Returns how many.
+  def self.purge_expired
+    count = 0
+    expired_secrets.find_each do |message|
+      message.wipe!
+      count += 1
+    end
+    count
+  end
+
+  def body
+    return @body if defined?(@body)
+
+    @body = body_ciphertext && RedmineChat::Crypto.decrypt(body_ciphertext)
+  end
+
+  def body=(text)
+    @body = text.to_s
+    self.body_ciphertext = RedmineChat::Crypto.encrypt(@body)
+  end
+
+  # Files uploaded with /chat/uploads, by their tokens (only the sender's own, not yet used)
+  def attach_tokens(tokens, user)
+    Array(tokens).compact_blank.uniq.first(20).each do |token|
+      attachment = Attachment.find_by_token(token)
+      next unless attachment && attachment.author_id == user.id && attachment.container_id.nil?
+
+      attachments << attachment
+    end
+  end
+
+  def deleted?
+    deleted_at.present?
+  end
+
+  def expired?
+    secret? && expires_at.present? && expires_at <= Time.current
+  end
+
+  def revealed_by?(user)
+    return false unless user
+
+    reveals.loaded? ? reveals.any? { |r| r.user_id == user.id } : reveals.exists?(user_id: user.id)
+  end
+
+  def reveal!(user)
+    reveals.create!(user: user, created_at: Time.current)
+  end
+
+  # Clears a secret message at the end of its lifetime
+  def wipe!
+    attachments.destroy_all
+    update_columns(body_ciphertext: nil, updated_at: Time.current)
+    @body = nil
+  end
+
+  # Deletes a message for everyone (the sender's own), leaving "message deleted" in its place
+  def delete_for_everyone!
+    attachments.destroy_all
+    update_columns(body_ciphertext: nil, deleted_at: Time.current, updated_at: Time.current)
+    @body = nil
+    RedmineChat::Notifier.message_changed(self)
+  end
+
+  # Redmine's attachment pages ask the container who may see its files
+  def attachments_visible?(user = User.current)
+    return false unless conversation.member?(user) && !deleted?
+    return true unless secret?
+
+    !expired? && revealed_by?(user)
+  end
+
+  def attachments_editable?(_user = User.current)
+    false
+  end
+
+  def attachments_deletable?(_user = User.current)
+    false
+  end
+
+  def project
+    nil
+  end
+
+  # One line for chat lists, notifications and email. Secrets never show their text.
+  def preview
+    return "\u{1F512} #{l(:label_chat_secret_message)}" if secret?
+
+    text = body.to_s.squish
+    text = "\u{1F4CE} #{attachments.map(&:filename).join(', ')}" if text.blank? && attachments.any?
+    text.truncate(120)
+  end
+
+  # What a member's browser gets. Secret text and files are only included for someone who revealed it and asked
+  # (reveal: true); broadcasts and lists never have them.
+  def as_json_for(viewer, preview: false, reveal: false)
+    open = !deleted? && (!secret? || (reveal && !expired? && revealed_by?(viewer)))
+    json = {
+      id: id,
+      conversation_id: conversation_id,
+      user_id: user_id,
+      user_name: user&.name.to_s,
+      kind: kind,
+      created_at: created_at&.iso8601,
+      secret: secret?,
+      deleted: deleted?,
+      expired: secret? && (expired? || body_ciphertext.nil?) && !deleted?
+    }
+    if preview
+      json[:body] = deleted? ? '' : self.preview
+      return json
+    end
+
+    if secret?
+      json[:expires_at] = expires_at&.iso8601
+      json[:seen_by] = reveals.map { |r| r.user&.name }.compact.uniq
+    end
+    json[:revealed] = open if secret?
+    json[:body] = open ? body.to_s : nil
+    json[:attachment_count] = attachments.size if secret? && !open
+    json[:attachments] = open ? attachments.map { |a| attachment_json(a) } : []
+    json
+  end
+
+  private
+
+  def has_text_or_files
+    errors.add(:base, l(:error_chat_empty)) if body.blank? && attachments.empty?
+    errors.add(:base, l(:error_chat_too_long, max: MAX_LENGTH)) if body.to_s.length > MAX_LENGTH
+  end
+
+  def set_expiry
+    self.expires_at = Time.current + RedmineChat.secret_lifetime if secret?
+  end
+
+  def notify
+    RedmineChat::Notifier.message_created(self)
+  end
+
+  def attachment_json(attachment)
+    root = Redmine::Utils.relative_url_root
+    name = ERB::Util.url_encode(attachment.filename)
+    {
+      id: attachment.id,
+      filename: attachment.filename,
+      filesize: attachment.filesize,
+      content_type: attachment.content_type,
+      image: attachment.image?,
+      url: "#{root}/attachments/download/#{attachment.id}/#{name}",
+      thumbnail_url: attachment.thumbnailable? ? "#{root}/attachments/thumbnail/#{attachment.id}/400" : nil
+    }
+  end
+end

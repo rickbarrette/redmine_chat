@@ -1,0 +1,23 @@
+<p>
+  <label for="settings_secret_hours"><%= l(:setting_chat_secret_hours) %></label>
+  <%= number_field_tag 'settings[secret_hours]', @settings['secret_hours'], min: 1, max: 720, id: 'settings_secret_hours' %>
+  <em class="info"><%= l(:text_chat_secret_hours) %></em>
+</p>
+<p>
+  <label for="settings_email_delay_minutes"><%= l(:setting_chat_email_delay_minutes) %></label>
+  <%= number_field_tag 'settings[email_delay_minutes]', @settings['email_delay_minutes'], min: 0, max: 1440, id: 'settings_email_delay_minutes' %>
+  <em class="info"><%= l(:text_chat_email_delay_minutes) %></em>
+</p>
+<p>
+  <label><%= l(:label_chat_key) %></label>
+  <% if RedmineChat::Crypto.key_source == :env %>
+    <%= l(:text_chat_key_env) %>
+  <% else %>
+    <%= l(File.exist?(RedmineChat::Crypto.key_file) ? :text_chat_key_file : :text_chat_key_missing, path: RedmineChat::Crypto.key_file) %>
+  <% end %>
+  <em class="info"><%= l(:text_chat_key_backup) %></em>
+</p>
+<p>
+  <label><%= l(:label_chat_live) %></label>
+  <%= l(:text_chat_live, count: ChatPushSubscription.count) %>
+</p>

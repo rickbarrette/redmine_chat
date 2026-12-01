@@ -1,0 +1,63 @@
+# Redmine Chat
+
+Direct messages and group chats inside Redmine, with push notifications on phones, popups on desktops, photos and files, issue links, and secret messages for sensitive information.
+
+## Features
+
+* **Direct and group chats.** Start a chat with one person, or pick several and optionally name the group. Any member can add people or rename a group. Anyone can leave a group, and the last one out removes it.
+* **Live.** Messages, "Seen", and "… is typing" show up as they happen. If the live connection can't be made (a proxy that blocks WebSockets), the page checks for new messages every 15 seconds instead.
+* **Push notifications** on Android, iPhone (Redmine installed on the home screen, iOS 16.4+) and desktop Chrome, Edge and Firefox. Turn them on per device with **Turn on notifications on this device** in the chat list or **My account**. Tapping a notification opens the chat. The installed app's icon shows the unread count.
+* **Popups on the desktop.** If Redmine is the page you're looking at, a new message shows as a popup in the corner (with an optional sound), and clicking it opens the chat. Otherwise it's a system notification. You don't get both.
+* **Chat on every page.** On desktops a chat bubble sits in the corner of every page and opens a small chat panel. The full chat is at **Chat** in the top menu (`/chat`), which phones use. The menu, the bubble and the browser tab show the unread count.
+* **Photos and files.** Attach files, take a photo on phones, or paste a screenshot. With redmine_pwa, photos are shrunk on the phone before they upload. Files use Redmine's attachment storage and size limit, and only the chat's members can open them.
+* **Issue links.** `#1234` in a message links to the issue and shows its subject on hover, but only to people who can see that issue. **Discuss in chat** on an issue opens that issue's group chat. The first person starts it with the assignee, and anyone after that joins it.
+* **Secret messages.** Tap 🔒 before sending. A secret message never shows in chat lists, notifications or email. Each person taps it to reveal it, the sender sees who has, and it deletes itself, text and files, after 24 hours (configurable). It can't be revealed while an admin is signed in as someone else (redmine_impersonate).
+* **Encrypted in the database.** Message text is stored encrypted (AES-256-GCM) with a key that lives in the files folder, not in the database. A database backup or dump can't read chat.
+* **Email for missed messages.** A chat still unread after 15 minutes (configurable) is emailed as one digest per chat. By default this only happens to people with no device that gets push notifications. Each person can choose *never* or *always* in My account. Secret messages only say that one was sent.
+* **Mute** a chat to stop its notifications and leave it out of the unread count. **Delete** your own messages for everyone.
+* Works with **redmine_dark_mode**.
+
+## Requirements
+
+* Redmine 7.0+
+* HTTPS (browsers only allow push notifications and service workers over HTTPS)
+* One Redmine server process (Redmine's Docker image runs one). See *Live updates*.
+* Optional: [redmine_pwa](https://github.com/rickbarrette/redmine_pwa), to install Redmine on phones (needed for push on iPhones), shrink photos, and add a Chat shortcut to the app icon.
+
+## Installation
+
+1. Clone into `plugins/redmine_chat`.
+2. `bundle install` (adds the `web-push` gem).
+3. `bundle exec rake redmine:plugins:migrate RAILS_ENV=production`
+4. Restart Redmine.
+5. **Administration › Roles and permissions**: give **Use chat** to the roles that should chat. Admins always can. Give it to *Non member* to let everyone signed in chat.
+6. **Back up `files/redmine_chat/`** with your other files. It holds the encryption key (`chat.key`) and the push notification keys (`vapid.json`), both made the first time they're needed. Without `chat.key` the chat history can't be read. Without `vapid.json` every device has to turn notifications on again.
+
+Settings (Administration › Plugins › Redmine Chat plugin › Configure): how long secret messages last, and how long before unread messages are emailed.
+
+### Your own encryption key
+
+To keep the key outside the files folder, set `REDMINE_CHAT_KEY` to 32 random bytes in Base64 (`openssl rand -base64 32`). To change keys, put the new one first and the old one after it, comma separated. New messages use the first key, and older ones are still read with the rest.
+
+## How it works
+
+* **Live updates** use Rails' ActionCable at `/chat/cable`, signed in with the same session as the page. It checks Redmine's session token, so signing out or a session timing out closes it within 5 minutes. It uses the in-process `async` adapter, so nothing else (Redis) has to run. If Redmine ever runs more than one server process, add a `config/cable.yml` for the `solid_cable` adapter so the processes share messages through the database.
+* **Push notifications** use Web Push with the server's own VAPID keys. The push service in the middle (Google, Apple or Mozilla) only sees encrypted data. With redmine_pwa installed, its service worker imports `/chat/service-worker-push.js`. Without it, chat registers its own service worker at `/chat/sw.js`. Both are public, like redmine_pwa's.
+* **Shared phones.** A device notifies whoever last signed in on it. Signing out stops the device's notifications. An admin signed in as someone else keeps their own device.
+* **Who's looking.** Each open tab tells the server when it gains or loses focus. Someone looking at Redmine gets a popup in the page instead of a push.
+* **Email** waits in Redmine's job queue (Rails' default `async` queue, which is in memory). A restart drops waiting emails. The next message schedules again.
+* **Secret messages** are deleted as people use chat. To also delete them on a schedule, run `bundle exec rake redmine_chat:purge RAILS_ENV=production` from cron.
+* **What isn't encrypted:** group names, who is in which chat and when, and attachment files and filenames. They use Redmine's normal attachment storage, and the files of secret messages are deleted when the message expires.
+* **Admins can't read other people's chats** in the app. Only members see a chat.
+
+## Hooks used
+
+* redmine_pwa `:pwa_service_worker_scripts`: the push notification script.
+* redmine_pwa `:pwa_manifest_shortcuts`: Chat on the app icon's long-press menu.
+* redmine_pwa's `RedminePwa.shrinkPhoto(file)`: shrinks photos before they upload.
+
+## Tests
+
+```
+bundle exec rake redmine:plugins:test NAME=redmine_chat
+```

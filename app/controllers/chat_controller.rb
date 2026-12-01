@@ -1,0 +1,55 @@
+#The MIT License (MIT)
+#
+#Copyright (c) 2026 rick barrette
+#
+#Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+#
+#The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+#
+#THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+# The chat page, and the small lookups the chat in every page uses
+class ChatController < ChatBaseController
+  def index
+    @conversation_id = params[:id].to_i if params[:id]
+    @html_title = [l(:label_chat)]
+  end
+
+  # Messages since the last one seen, for a page whose live connection is down
+  def updates
+    after = params[:after].to_i
+    messages = ChatMessage.where(conversation_id: ChatConversation.visible_to(User.current).select(:id))
+                          .where('id > ?', after).order(:id).limit(200).includes(:user, :attachments)
+    render json: { messages: messages.map { |m| m.as_json_for(User.current) },
+                   unread_total: ChatMembership.unread_total(User.current) }
+  end
+
+  # People to start a chat with or add to one
+  def users
+    scope = RedmineChat.users.where.not(id: User.current.id)
+    scope = scope.like(params[:q]) if params[:q].present?
+    users = scope.sorted.limit(25).to_a
+    render json: { users: users.map { |u| { id: u.id, name: u.name } } }
+  end
+
+  # Subjects for #123 links in messages, only for issues this person can see
+  def issues
+    ids = params[:ids].to_s.split(',').map(&:to_i).select(&:positive?).uniq.first(50)
+    issues = Issue.visible.where(id: ids).includes(:tracker, :status)
+    render json: {
+      issues: issues.map do |issue|
+        { id: issue.id, subject: issue.subject, tracker: issue.tracker.name, status: issue.status.name,
+          closed: issue.closed?, url: issue_path(issue) }
+      end
+    }
+  end
+
+  # "Discuss" on an issue: its group chat
+  def discuss
+    issue = Issue.visible.find_by(id: params[:issue_id])
+    return render_404 unless issue
+
+    conversation = ChatConversation.for_issue(issue, User.current)
+    redirect_to chat_conversation_page_path(conversation)
+  end
+end

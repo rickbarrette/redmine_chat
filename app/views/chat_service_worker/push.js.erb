@@ -1,0 +1,46 @@
+// Redmine Chat in the service worker: shows push notifications for new messages, keeps the app icon's unread
+// count, and opens the conversation when a notification is tapped.
+(() => {
+  const CHAT = <%= raw chat_path.to_json %>
+
+  self.addEventListener("push", (event) => {
+    let data = {}
+    try { data = event.data ? event.data.json() : {} } catch (e) { data = {} }
+    if (!data.tag || !String(data.tag).startsWith("redmine-chat-")) return
+
+    event.waitUntil((async () => {
+      if (typeof data.unread === "number" && self.navigator.setAppBadge) {
+        try { await (data.unread > 0 ? self.navigator.setAppBadge(data.unread) : self.navigator.clearAppBadge()) } catch (e) {}
+      }
+      // Someone looking at Redmine right now already sees a popup in the page
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true })
+      if (windows.some((w) => w.focused && w.visibilityState === "visible")) return
+      await self.registration.showNotification(data.title || "Chat", {
+        body: data.body || "",
+        tag: data.tag,
+        renotify: true,
+        timestamp: Date.now(),
+        data: { url: data.url || CHAT, conversationId: data.conversation_id }
+      })
+    })())
+  })
+
+  self.addEventListener("notificationclick", (event) => {
+    const data = event.notification.data || {}
+    if (!event.notification.tag || !event.notification.tag.startsWith("redmine-chat-")) return
+    event.notification.close()
+    const url = new URL(data.url || CHAT, self.location.origin).href
+
+    event.waitUntil((async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true })
+      // A tab already on the chat page, or any Redmine tab: open the conversation there
+      const tab = windows.find((w) => new URL(w.url).pathname.startsWith(CHAT)) || windows[0]
+      if (tab) {
+        await tab.focus()
+        tab.postMessage({ type: "redmine-chat-open", conversationId: data.conversationId, url })
+      } else {
+        await self.clients.openWindow(url)
+      }
+    })())
+  })
+})()

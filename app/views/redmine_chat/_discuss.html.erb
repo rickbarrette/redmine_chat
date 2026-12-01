@@ -1,0 +1,7 @@
+<% if RedmineChat.allowed?(User.current) %>
+  <div class="chat-discuss">
+    <%= button_to chat_discuss_issue_path(issue_id: issue.id), class: 'chat-discuss-button', form_class: 'chat-discuss-form' do %>
+      <%= sprite_icon('comments', l(:button_chat_discuss)) %>
+    <% end %>
+  </div>
+<% end %>
