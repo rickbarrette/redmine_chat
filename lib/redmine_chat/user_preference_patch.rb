@@ -26,13 +26,24 @@ module RedmineChat
       self[:chat_email] = RedmineChat::EMAIL_MODES.include?(value) ? value : 'no_push'
     end
 
-    # A sound with popups on the desktop
+    # The sound for chat: off, beep (with popups), retro (send and receive), or custom (the administrator's uploaded
+    # send and receive sounds). Saved as '0', '1' or 'retro', so
+    # the earlier on/off choice still reads the same.
     def chat_sound
-      self[:chat_sound] != '0'
+      case self[:chat_sound]
+      when '0' then 'off'
+      when 'retro', 'custom' then self[:chat_sound]
+      else 'beep'
+      end
     end
 
     def chat_sound=(value)
-      self[:chat_sound] = ActiveModel::Type::Boolean.new.cast(value) ? '1' : '0'
+      self[:chat_sound] =
+        case value.to_s
+        when 'retro', 'custom' then value.to_s
+        when 'off', '0', 'false', '' then '0'
+        else '1'
+        end
     end
   end
 end

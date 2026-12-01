@@ -35,6 +35,11 @@ RedmineApp::Application.routes.draw do
 
   post 'chat/uploads', to: 'chat_uploads#create', as: :chat_uploads
 
+  # Custom send and receive sounds (uploaded in the plugin's settings)
+  get 'chat/sounds/:name', to: 'chat_sounds#show', as: :chat_sound, constraints: { name: /send|receive/ }, format: false
+  post 'chat/sounds/:name', to: 'chat_sounds#create', constraints: { name: /send|receive/ }, format: false
+  delete 'chat/sounds/:name', to: 'chat_sounds#destroy', constraints: { name: /send|receive/ }, format: false
+
   # This device (by its push endpoint), or one picked from My account's list
   post 'chat/push_subscriptions', to: 'chat_push_subscriptions#create', as: :chat_push_subscriptions
   delete 'chat/push_subscriptions', to: 'chat_push_subscriptions#destroy'

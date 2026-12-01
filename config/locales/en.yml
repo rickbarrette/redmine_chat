@@ -41,6 +41,8 @@ en:
   label_chat_uploading: "Uploading %{done} of %{total}…"
   label_chat_shrinking: Shrinking photos…
   label_chat_members: "%{count} people"
+  label_chat_show_people: People in this chat
+  label_chat_you: you
   label_chat_open_issue: Open the issue
   label_chat_today: Today
   label_chat_yesterday: Yesterday
@@ -62,7 +64,25 @@ en:
   label_chat_live: Devices
   label_chat_needs_javascript: Chat needs JavaScript.
   field_chat_email: Chat email
-  field_chat_sound: Sound with chat popups
+  field_chat_sound: Chat sounds
+  label_chat_sound_beep: Beep with popups
+  label_chat_sound_retro: Retro send and receive
+  label_chat_sound_off: "Off"
+  label_chat_sound_custom: Custom (set by the administrator)
+  label_chat_sounds_custom: Custom sounds
+  label_chat_sound_send: Send
+  label_chat_sound_receive: Receive
+  label_chat_sound_none: Not set (the retro sound plays)
+  label_chat_sound_uploading: Uploading…
+  label_chat_sound_play: ▶ Play
+  button_chat_sound_remove: Remove
+  text_chat_sound_confirm_remove: Remove this sound?
+  text_chat_sounds_custom: "MP3, WAV or OGG, up to 1 MB each. Saved straight away. People hear them when they choose Custom under Chat sounds in My account."
+  error_chat_sound_format: "That isn't an MP3, WAV or OGG sound file."
+  error_chat_sound_too_big: "The sound file is too big (the most is %{max})."
+  error_chat_sound_unknown: Unknown sound.
+  error_chat_sound_failed: "Couldn't upload the sound (%{reason})."
+  label_chat_sound_try: ▶ Try
   button_chat_discuss: Discuss in chat
   setting_chat_secret_hours: Secret messages last (hours)
   setting_chat_email_delay_minutes: Email unread messages after (minutes)

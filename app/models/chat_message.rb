@@ -50,6 +50,7 @@ class ChatMessage < ApplicationRecord
 
   def body=(text)
     @body = text.to_s
+    @html = nil
     self.body_ciphertext = RedmineChat::Crypto.encrypt(@body)
   end
 
@@ -86,6 +87,7 @@ class ChatMessage < ApplicationRecord
     attachments.destroy_all
     update_columns(body_ciphertext: nil, updated_at: Time.current)
     @body = nil
+    @html = nil
   end
 
   # Deletes a message for everyone (the sender's own), leaving "message deleted" in its place
@@ -93,6 +95,7 @@ class ChatMessage < ApplicationRecord
     attachments.destroy_all
     update_columns(body_ciphertext: nil, deleted_at: Time.current, updated_at: Time.current)
     @body = nil
+    @html = nil
     RedmineChat::Notifier.message_changed(self)
   end
 
@@ -117,10 +120,19 @@ class ChatMessage < ApplicationRecord
   end
 
   # One line for chat lists, notifications and email. Secrets never show their text.
+  def text?
+    kind == 'text'
+  end
+
+  # The text formatted as Markdown (safe HTML)
+  def html
+    @html ||= RedmineChat::Markdown.to_html(body)
+  end
+
   def preview
     return "\u{1F512} #{l(:label_chat_secret_message)}" if secret?
 
-    text = body.to_s.squish
+    text = text? ? RedmineChat::Markdown.to_text(body) : body.to_s.squish
     text = "\u{1F4CE} #{attachments.map(&:filename).join(', ')}" if text.blank? && attachments.any?
     text.truncate(120)
   end
@@ -151,6 +163,10 @@ class ChatMessage < ApplicationRecord
     end
     json[:revealed] = open if secret?
     json[:body] = open ? body.to_s : nil
+    if open && text?
+      json[:html] = html
+      json[:preview] = self.preview
+    end
     json[:attachment_count] = attachments.size if secret? && !open
     json[:attachments] = open ? attachments.map { |a| attachment_json(a) } : []
     json

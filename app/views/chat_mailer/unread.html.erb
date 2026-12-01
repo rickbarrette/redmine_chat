@@ -6,7 +6,7 @@
     <% if message.secret? %>
       <em>&#x1F512; <%= l(:label_chat_secret_message) %></em>
     <% else %>
-      <%= simple_format(h(message.body), {}, sanitize: false) %>
+      <div><%= raw message.html %></div>
       <% message.attachments.each do |attachment| %>
         &#x1F4CE; <%= attachment.filename %><br>
       <% end %>

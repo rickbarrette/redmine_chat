@@ -17,6 +17,7 @@ module RedmineChat
   }.freeze
 
   # Per-person choices kept in their preferences (My account)
+  SOUNDS = %w[beep retro custom off].freeze
   EMAIL_MODES = %w[no_push always never].freeze
 
   def self.setup

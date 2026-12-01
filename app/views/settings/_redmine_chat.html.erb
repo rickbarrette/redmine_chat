@@ -21,3 +21,23 @@
   <label><%= l(:label_chat_live) %></label>
   <%= l(:text_chat_live, count: ChatPushSubscription.count) %>
 </p>
+<% sound_urls = RedmineChat::Sounds.urls(self) %>
+<fieldset class="chat-sound-settings"
+          data-labels="<%= { uploading: l(:label_chat_sound_uploading), confirmRemove: l(:text_chat_sound_confirm_remove), none: l(:label_chat_sound_none), failed: l(:error_chat_sound_failed) }.to_json %>">
+  <legend><%= l(:label_chat_sounds_custom) %></legend>
+  <% RedmineChat::Sounds::NAMES.each do |name| %>
+    <p class="chat-sound-setting" data-name="<%= name %>" data-url="<%= chat_sound_path(name) %>">
+      <label><%= l("label_chat_sound_#{name}") %></label>
+      <button type="button" class="chat-sound-play" <%= 'hidden' unless sound_urls[name] %> data-src="<%= sound_urls[name] %>"><%= l(:label_chat_sound_play) %></button>
+      <em class="chat-sound-none" <%= 'hidden' if sound_urls[name] %>><%= l(:label_chat_sound_none) %></em>
+      <input type="file" class="chat-sound-file" accept="audio/mpeg,audio/wav,audio/x-wav,audio/ogg,.mp3,.wav,.ogg" aria-label="<%= l("label_chat_sound_#{name}") %>">
+      <button type="button" class="chat-sound-remove" <%= 'hidden' unless sound_urls[name] %>><%= l(:button_chat_sound_remove) %></button>
+      <span class="chat-sound-status" role="status" aria-live="polite"></span>
+    </p>
+  <% end %>
+  <p><em class="info"><%= l(:text_chat_sounds_custom) %></em></p>
+</fieldset>
+
+<% content_for :header_tags do %>
+  <%= javascript_include_tag 'chat_settings', plugin: :redmine_chat %>
+<% end %>

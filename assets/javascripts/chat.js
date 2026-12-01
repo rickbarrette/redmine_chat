@@ -130,10 +130,34 @@
     });
   }
 
+  // Markdown the server already formatted (and sanitized) with Redmine's formatter: adds #123 issue links outside
+  // links and code, and opens other links in a new tab
+  function renderHtml(html) {
+    var box = document.createElement('template');
+    box.innerHTML = html;
+    var walker = document.createTreeWalker(box.content, NodeFilter.SHOW_TEXT);
+    var texts = [];
+    while (walker.nextNode()) {
+      var node = walker.currentNode;
+      if (/#\d/.test(node.nodeValue) && !(node.parentNode.closest && node.parentNode.closest('a, code, pre'))) texts.push(node);
+    }
+    texts.forEach(function (node) {
+      var span = document.createElement('span');
+      span.innerHTML = issueLinks(esc(node.nodeValue));
+      node.replaceWith.apply(node, Array.prototype.slice.call(span.childNodes));
+    });
+    box.content.querySelectorAll('a[href]:not(.chat-issue)').forEach(function (a) {
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+    });
+    return box.innerHTML;
+  }
+
   function previewOf(message) {
     if (!message) return '';
     if (message.deleted) return L.deleted;
     if (message.secret) return '🔒 ' + L.secretMessage;
+    if (message.preview) return message.preview;
     if (message.body) return message.body;
     var files = (message.attachments || []).map(function (a) { return a.filename; });
     return files.length ? '📎 ' + files.join(', ') : '';
@@ -248,6 +272,7 @@
     if (typing) delete typing[message.user_id];
 
     if (message.user_id !== ME && message.kind === 'text') {
+      if (!conversation.muted && (config.sound === 'retro' || config.sound === 'custom')) receiveSound(message);
       if (viewing(conversation.id)) {
         markRead(conversation.id, message.id);
       } else {
@@ -409,48 +434,253 @@
     }
   }
 
+  // Open popups are kept in the tab's session storage so they follow you to the next page (Redmine's pages are
+  // full page loads), and are dropped there if the chat was read in the meantime
+  var TOAST_KEY = 'redmine-chat-toasts';
+
+  function savedToasts() {
+    try { return JSON.parse(sessionStorage.getItem(TOAST_KEY) || '[]'); } catch (e) { return []; }
+  }
+
+  function saveToasts() {
+    if (!toastBox) return;
+    var list = Array.prototype.map.call(toastBox.children, function (t) { return JSON.parse(t.dataset.toast); });
+    try { sessionStorage.setItem(TOAST_KEY, JSON.stringify(list)); } catch (e) { /* private mode */ }
+  }
+
+  function removeToast(item) {
+    item.remove();
+    saveToasts();
+  }
+
   function toast(conversation, message) {
+    showToast({
+      conversationId: conversation.id,
+      title: conversation.kind === 'direct' ? message.user_name : conversation.title,
+      body: (conversation.kind === 'direct' ? '' : message.user_name + ': ') + previewOf(message),
+      userId: message.user_id,
+      userName: message.user_name
+    });
+  }
+
+  function showToast(data) {
     if (!toastBox) {
       toastBox = el('<div class="chat-toasts" aria-live="polite"></div>');
       document.body.appendChild(toastBox);
     }
-    var title = conversation.kind === 'direct' ? message.user_name : conversation.title;
-    var body = (conversation.kind === 'direct' ? '' : message.user_name + ': ') + previewOf(message);
     var item = el('<div class="chat-toast" role="status">' +
-      avatar(message.user_id, message.user_name) +
-      '<button type="button" class="chat-toast-open"><strong>' + esc(title) + '</strong><span>' + esc(body) + '</span></button>' +
+      avatar(data.userId, data.userName) +
+      '<button type="button" class="chat-toast-open"><strong>' + esc(data.title) + '</strong><span>' + esc(data.body) + '</span></button>' +
       '<button type="button" class="chat-toast-close" title="' + esc(L.close) + '" aria-label="' + esc(L.close) + '">×</button></div>');
     item.querySelector('.chat-toast-open').addEventListener('click', function () {
-      item.remove();
-      openConversation(conversation.id);
+      removeToast(item);
+      openConversation(data.conversationId);
     });
-    item.querySelector('.chat-toast-close').addEventListener('click', function () { item.remove(); });
+    item.querySelector('.chat-toast-close').addEventListener('click', function () { removeToast(item); });
     // One toast per chat: a newer message replaces the older one
-    toastBox.querySelectorAll('[data-conversation="' + conversation.id + '"]').forEach(function (t) { t.remove(); });
-    item.dataset.conversation = conversation.id;
+    toastBox.querySelectorAll('[data-conversation="' + data.conversationId + '"]').forEach(function (t) { t.remove(); });
+    item.dataset.conversation = data.conversationId;
+    item.dataset.toast = JSON.stringify(data);
     toastBox.appendChild(item);
     while (toastBox.children.length > 4) toastBox.firstElementChild.remove();
-    setTimeout(function () { item.classList.add('chat-toast-hiding'); }, 7000);
-    setTimeout(function () { item.remove(); }, 7400);
+    // It stays until it's closed, opened, or the chat is read (here or on another device): see closeNotifications
+    saveToasts();
   }
 
+  // After the chat list loads on a new page: the popups from the last page whose chats are still unread
+  function restoreToasts() {
+    savedToasts().forEach(function (data) {
+      var conversation = state.conversations[data.conversationId];
+      if (conversation && conversation.unread && !conversation.muted && !views.some(function (v) { return v.showing(data.conversationId); })) showToast(data);
+    });
+    if (!toastBox) try { sessionStorage.removeItem(TOAST_KEY); } catch (e) { /* private mode */ }
+  }
+
+  // Sounds. "beep" plays with popups. "retro" (made in the browser) and "custom" (the administrator's uploaded
+  // files) play a receive sound for every message that arrives while a Redmine tab is showing, and a send sound.
   var audio = null;
-  function beep() {
-    if (!config.sound || !(window.AudioContext || window.webkitAudioContext)) return;
+  function audioContext() {
+    var Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) return null;
+    audio = audio || new Context();
+    if (audio.state !== 'running' && audio.state !== 'closed') audio.resume().catch(function () {});
+    return audio;
+  }
+
+  // Browsers only let a page start sound after the person clicks, taps or types on it, so the sound is unlocked on
+  // the first one (and again whenever the browser suspends it). Safari only counts click, touchend and keydown
+  // (not pointerdown), and only unlocks once a sound has actually started during that event, so a silent one
+  // plays then. Otherwise a message arriving later plays nothing.
+  var UNLOCK_EVENTS = ['click', 'touchend', 'keydown'];
+  function unlockAudio() {
+    if (config.sound === 'off') return;
+    var unlock = function () {
+      var ctx = audioContext();
+      if (!ctx) return;
+      try {
+        var silent = ctx.createBufferSource();
+        silent.buffer = ctx.createBuffer(1, 1, 22050);
+        silent.connect(ctx.destination);
+        silent.start(0);
+      } catch (e) { /* sound is a nicety */ }
+      if (config.sound === 'custom') ['send', 'receive'].forEach(function (name) { customSound(name).catch(function () {}); });
+    };
+    // Kept listening: Safari suspends the sound again after a while in the background, and the next click wakes it
+    UNLOCK_EVENTS.forEach(function (name) { document.addEventListener(name, unlock, true); });
+  }
+
+  function tone(ctx, type, freq, start, length, volume, endFreq) {
+    var osc = ctx.createOscillator();
+    var gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
+    if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, start + length);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(volume, start + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + length + 0.02);
+  }
+
+  var SOUNDS = {
+    beep: function (ctx, t) {
+      tone(ctx, 'sine', 880, t, 0.1, 0.15);
+      tone(ctx, 'sine', 1320, t + 0.08, 0.17, 0.15);
+    },
+    // A quick, bright, rising two-note "bloop-bling": glassy plucks, each with a little drip at the start
+    receive: function (ctx, t) {
+      pluck(ctx, 1047, t, 0.2, 0.22);          // C6
+      pluck(ctx, 1568, t + 0.085, 0.38, 0.2);  // G6
+    },
+    // A soft, bubbly rising "bwoop": a rounded tone sweeping up through a filter that opens with it
+    send: function (ctx, t) {
+      var osc = ctx.createOscillator();
+      var filter = ctx.createBiquadFilter();
+      var gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(260, t);
+      osc.frequency.exponentialRampToValueAtTime(980, t + 0.12);
+      osc.frequency.exponentialRampToValueAtTime(1180, t + 0.19);
+      filter.type = 'lowpass';
+      filter.Q.value = 6;
+      filter.frequency.setValueAtTime(500, t);
+      filter.frequency.exponentialRampToValueAtTime(3000, t + 0.13);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.3, t + 0.02);
+      gain.gain.setValueAtTime(0.3, t + 0.11);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.23);
+      osc.connect(filter).connect(gain).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.25);
+    }
+  };
+
+  // One glassy pluck: a sine whose pitch drops a touch into place (the drip), brightened by a second sine at twice
+  // the pitch that fades out faster than the note
+  function pluck(ctx, freq, start, length, volume) {
+    var carrier = ctx.createOscillator();
+    var modulator = ctx.createOscillator();
+    var depth = ctx.createGain();
+    var gain = ctx.createGain();
+    carrier.frequency.setValueAtTime(freq * 1.12, start);
+    carrier.frequency.exponentialRampToValueAtTime(freq, start + 0.025);
+    modulator.frequency.setValueAtTime(freq * 2, start);
+    depth.gain.setValueAtTime(freq * 1.2, start);
+    depth.gain.exponentialRampToValueAtTime(freq * 0.02, start + length * 0.5);
+    modulator.connect(depth).connect(carrier.frequency);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(volume, start + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+    carrier.connect(gain).connect(ctx.destination);
+    modulator.start(start);
+    carrier.start(start);
+    modulator.stop(start + length + 0.02);
+    carrier.stop(start + length + 0.02);
+  }
+
+  function play(name) {
     try {
-      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-      var osc = audio.createOscillator();
-      var gain = audio.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(880, audio.currentTime);
-      osc.frequency.setValueAtTime(1320, audio.currentTime + 0.08);
-      gain.gain.setValueAtTime(0.0001, audio.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.15, audio.currentTime + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.25);
-      osc.connect(gain).connect(audio.destination);
-      osc.start();
-      osc.stop(audio.currentTime + 0.26);
+      var ctx = audioContext();
+      if (ctx) SOUNDS[name](ctx, ctx.currentTime + 0.01);
     } catch (e) { /* sound is a nicety */ }
+  }
+
+  // The administrator's uploaded sounds (Custom), fetched and decoded once; the retro sound plays for one that
+  // isn't set or can't be played
+  var customSounds = {};
+  function customSound(name) {
+    var url = (config.soundUrls || {})[name];
+    if (!url) return Promise.reject(new Error('not set'));
+    if (!customSounds[name]) {
+      customSounds[name] = fetch(url, { credentials: 'same-origin' }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.arrayBuffer();
+      }).then(function (data) {
+        var ctx = audioContext();
+        return new Promise(function (resolve, reject) { ctx.decodeAudioData(data, resolve, reject); });
+      });
+      customSounds[name].catch(function () { delete customSounds[name]; });
+    }
+    return customSounds[name];
+  }
+
+  function playCustom(name) {
+    var ctx = audioContext();
+    if (!ctx) return;
+    customSound(name).then(function (buffer) {
+      var source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.start();
+    }).catch(function () { play(name); });
+  }
+
+  function playStyle(mode, name) {
+    var go = function () {
+      if (mode === 'custom') playCustom(name);
+      else if (mode === 'retro') play(name);
+    };
+    var ctx = name === 'receive' ? audioContext() : null;
+    if (!ctx || ctx.state === 'running') return go();
+    // The browser is holding sound until the next click (Safari after each page load): a message sound that can't
+    // play now is skipped, rather than going off late when the person clicks
+    var asked = Date.now();
+    ctx.resume().then(function () { if (Date.now() - asked < 500) go(); }).catch(function () {});
+  }
+
+  // With a popup (beep), or for any message that arrives while Redmine is in front (retro)
+  function beep() {
+    if (config.sound === 'beep') play('beep');
+  }
+
+  // Plays while the Redmine tab is showing, even with another app in front (the way AIM did); a hidden tab leaves it
+  // to the notification. With several Redmine tabs showing, the first one to claim the message plays it.
+  function receiveSound(message) {
+    if (document.visibilityState !== 'visible') return;
+    if (navigator.locks && navigator.locks.request) {
+      // Held for a moment, so a tab that gets the message a little later finds it taken too
+      navigator.locks.request('redmine-chat-sound-' + message.id, { ifAvailable: true }, function (lock) {
+        if (!lock) return null;
+        playStyle(config.sound, 'receive');
+        return new Promise(function (resolve) { setTimeout(resolve, 3000); });
+      }).catch(function () {});
+      return;
+    }
+    // No locks (plain http): a short random wait first, so two tabs don't both find the message unclaimed
+    setTimeout(function () {
+      try {
+        var key = 'redmine-chat-sound-' + message.id;
+        if (localStorage.getItem(key)) return;
+        localStorage.setItem(key, '1');
+        setTimeout(function () { localStorage.removeItem(key); }, 60000);
+      } catch (e) { /* private mode: play it here */ }
+      playStyle(config.sound, 'receive');
+    }, Math.random() * 150);
+  }
+
+  function sendSound() {
+    playStyle(config.sound, 'send');
   }
 
   function localNotification(conversation, message) {
@@ -466,6 +696,10 @@
   }
 
   function closeNotifications(id) {
+    if (toastBox) {
+      toastBox.querySelectorAll('[data-conversation="' + id + '"]').forEach(function (t) { t.remove(); });
+      saveToasts();
+    }
     registration().then(function (reg) {
       if (!reg || !reg.getNotifications) return;
       return reg.getNotifications({ tag: 'redmine-chat-' + id }).then(function (list) {
@@ -799,6 +1033,7 @@
         '<div class="chat-menu-wrap"><button type="button" class="chat-icon-button chat-menu-button" aria-haspopup="true" aria-label="⋯">⋯</button>' +
         '<div class="chat-menu-list" hidden></div></div>' +
       '</header>' +
+      '<div class="chat-members" hidden></div>' +
       '<div class="chat-messages" tabindex="0"></div>' +
       '<div class="chat-typing" aria-live="polite"></div>' +
       '<form class="chat-composer' + touchClass + '">' +
@@ -828,6 +1063,7 @@
     this.main.addEventListener('click', function (e) {
       var menu = self.main.querySelector('.chat-menu-list');
       if (menu && !menu.hidden && !e.target.closest('.chat-menu-wrap')) menu.hidden = true;
+      if (e.target.closest('.chat-members-toggle')) self.toggleMembers();
     });
     this.main.querySelector('.chat-menu-list').addEventListener('click', function (e) {
       var action = e.target.closest('[data-action]');
@@ -903,13 +1139,22 @@
   ChatView.prototype.renderHeader = function () {
     var c = state.conversations[this.current];
     if (!c || !this.main.querySelector('.chat-thread-title')) return;
-    var sub = c.kind === 'direct' ? '' : fmt(L.members, { count: c.members.length });
-    var issue = c.issue_id ? ' · <a href="' + esc(path(U.issue, c.issue_id)) + '">' + esc(L.openIssue) + '</a>' : '';
+    var group = c.kind !== 'direct';
+    var others = c.members.filter(function (m) { return m.id !== ME; }).map(function (m) { return m.name; });
+    var sub = group ? '<button type="button" class="chat-members-toggle" aria-expanded="false" title="' +
+      esc(fmt(L.members, { count: c.members.length })) + '">' + esc(others.concat(L.you).join(', ')) + '</button>' : '';
+    var issue = c.issue_id ? (sub ? '<span class="chat-sep">\u00a0·</span>' : '') + '<a href="' + esc(path(U.issue, c.issue_id)) + '">' + esc(L.openIssue) + '</a>' : '';
     this.main.querySelector('.chat-thread-title').innerHTML = '<strong>' + esc(c.title) + '</strong>' +
-      ((sub || issue) ? '<small title="' + esc(c.members.map(function (m) { return m.name; }).join(', ')) + '">' + esc(sub) + issue + '</small>' : '');
+      ((sub || issue) ? '<small>' + sub + issue + '</small>' : '');
+    var panel = this.main.querySelector('.chat-members');
+    panel.innerHTML = '<ul>' + c.members.map(function (m) {
+      return '<li>' + avatar(m.id, m.name, 'chat-avatar-small') + '<span>' + esc(m.name) +
+        (m.id === ME ? ' <em>(' + esc(L.you) + ')</em>' : '') + '</span></li>';
+    }).join('') + '</ul>';
+    if (!group) panel.hidden = true;
     var items = [];
     if (c.kind !== 'direct') {
-      items.push(['add', L.addPeople], ['rename', L.rename]);
+      items.push(['people', L.showPeople], ['add', L.addPeople], ['rename', L.rename]);
     }
     items.push(['mute', c.muted ? L.unmute : L.mute]);
     if (this.mode === 'dock') items.push(['page', L.openPage]);
@@ -919,11 +1164,20 @@
     }).join('');
   };
 
+  ChatView.prototype.toggleMembers = function (show) {
+    var panel = this.main.querySelector('.chat-members');
+    if (!panel) return;
+    panel.hidden = show === undefined ? !panel.hidden : !show;
+    var toggle = this.main.querySelector('.chat-members-toggle');
+    if (toggle) toggle.setAttribute('aria-expanded', String(!panel.hidden));
+  };
+
   ChatView.prototype.menuAction = function (action) {
     var self = this;
     var c = state.conversations[this.current];
     this.main.querySelector('.chat-menu-list').hidden = true;
     if (!c) return;
+    if (action === 'people') return this.toggleMembers(true);
     if (action === 'add') return this.showPeople(c.id);
     if (action === 'page') { window.location.href = path(U.conversationPage, c.id); return; }
     if (action === 'rename') {
@@ -1015,7 +1269,7 @@
         (m.attachment_count ? ' · ' + esc(fmt(L.secretFiles, { count: m.attachment_count })) : '') +
         '<span>' + esc(L.reveal) + '</span></button>';
     } else {
-      html = (m.body ? '<div class="chat-text">' + renderText(m.body) + '</div>' : '') + attachmentsHtml(m.attachments || []);
+      html = (m.body ? '<div class="chat-text' + (m.html ? ' chat-markdown' : '') + '">' + (m.html ? renderHtml(m.html) : renderText(m.body)) + '</div>' : '') + attachmentsHtml(m.attachments || []);
     }
     if (m.secret) {
       var meta = [];
@@ -1126,6 +1380,7 @@
         self.renderSecret();
         self.autosize();
       }
+      sendSound();
       addMessage(message);
       var me = (state.conversations[id] || { members: [] }).members.find(function (m) { return m.id === ME; });
       if (me) me.last_read_message_id = Math.max(me.last_read_message_id, message.id);
@@ -1301,12 +1556,44 @@
     window.location.href = path(U.conversationPage, id);
   }
 
+  // ---------------------------------------------------------------- phones
+
+  // On phones Redmine's header is fixed and the page scrolls under it, which hid the chat's own header. The chat
+  // page is pinned to the space under that header instead (CSS), sized here to what's visible, so it shrinks
+  // when the keyboard opens and the page itself never scrolls.
+  function fitPhone(page) {
+    var phone = window.matchMedia('(max-width: 899px)');
+    var viewport = window.visualViewport;
+    function fit() {
+      if (!phone.matches) {
+        page.style.removeProperty('--chat-top');
+        page.style.removeProperty('--chat-height');
+        return;
+      }
+      var header = document.getElementById('header');
+      var top = header ? Math.max(0, header.getBoundingClientRect().bottom) : 0;
+      var bottom = viewport ? viewport.height + viewport.offsetTop : window.innerHeight;
+      page.style.setProperty('--chat-top', top + 'px');
+      page.style.setProperty('--chat-height', Math.max(200, bottom - top) + 'px');
+      if (window.scrollY) window.scrollTo(0, 0);
+    }
+    fit();
+    window.addEventListener('resize', fit);
+    window.addEventListener('orientationchange', fit);
+    if (viewport) {
+      viewport.addEventListener('resize', fit);
+      viewport.addEventListener('scroll', fit);
+    }
+    if (phone.addEventListener) phone.addEventListener('change', fit);
+  }
+
   // ---------------------------------------------------------------- start
 
   function start() {
     var page = document.getElementById('chat-page');
     if (page) {
       var view = new ChatView(page, 'page');
+      fitPhone(page);
       var first = Number(page.dataset.conversationId);
       if (first) view.open(first, true);
       window.addEventListener('popstate', function () {
@@ -1318,11 +1605,23 @@
     }
 
     document.querySelectorAll('.chat-my-account').forEach(pushControl);
+    document.querySelectorAll('.chat-sound-try').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var choice = document.getElementById('pref_chat_sound');
+        var mode = choice ? choice.value : config.sound;
+        if (mode === 'beep') play('beep');
+        if (mode === 'retro' || mode === 'custom') {
+          playStyle(mode, 'send');
+          setTimeout(function () { playStyle(mode, 'receive'); }, 900);
+        }
+      });
+    });
 
     on(function (event) {
       if (event === 'conversations' || event === 'conversation' || event === 'message' || event === 'read') updateBadges();
     });
-    loadConversations().catch(function () {});
+    loadConversations().then(restoreToasts).catch(function () {});
+    unlockAudio();
     connect();
     checkPush();
 

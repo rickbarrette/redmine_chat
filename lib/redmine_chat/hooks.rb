@@ -52,6 +52,7 @@ module RedmineChat
         serviceWorker: chat_service_worker_path,
         impersonating: controller&.session&.[](:true_user_id).present?,
         sound: user.pref.chat_sound,
+        soundUrls: RedmineChat::Sounds.urls(self),
         vapidKey: RedmineChat::Vapid.public_key,
         secretHours: (RedmineChat.secret_lifetime / 1.hour).to_i,
         maxSize: Setting.attachment_max_size.to_i.kilobytes,
@@ -83,6 +84,7 @@ module RedmineChat
     end
 
     LABELS = %i[
+      label_chat_show_people label_chat_you
       label_chat label_chat_new label_chat_search label_chat_no_conversations label_chat_pick_conversation
       label_chat_start label_chat_group_name label_chat_people label_chat_send label_chat_message_placeholder
       label_chat_secret_placeholder label_chat_secret_message label_chat_secret_on label_chat_reveal

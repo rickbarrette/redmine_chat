@@ -167,10 +167,24 @@ class ChatApiTest < Redmine::IntegrationTest
     log_user('jsmith', 'jsmith')
     get '/my/account'
     assert_select 'select[name="pref[chat_email]"]'
-    put '/my/account', params: { user: { firstname: 'John' }, pref: { chat_email: 'never', chat_sound: '0' } }
+    assert_select 'select[name="pref[chat_sound]"] option[value=retro]'
+    assert_equal 'beep', jsmith.pref.chat_sound, 'beep until someone chooses'
+    put '/my/account', params: { user: { firstname: 'John' }, pref: { chat_email: 'never', chat_sound: 'retro' } }
     jsmith.pref.reload
     assert_equal 'never', jsmith.pref.chat_email
-    assert_not jsmith.pref.chat_sound
+    assert_equal 'retro', jsmith.pref.chat_sound
+    put '/my/account', params: { user: { firstname: 'John' }, pref: { chat_sound: 'off' } }
+    assert_equal 'off', jsmith.pref.reload.chat_sound
+    get '/my/page'
+    assert_includes response.body, '"sound":"off"'
+  end
+
+  def test_earlier_on_off_sound_choice_still_reads
+    pref = jsmith.pref
+    pref[:chat_sound] = '0'
+    assert_equal 'off', pref.chat_sound
+    pref[:chat_sound] = '1'
+    assert_equal 'beep', pref.chat_sound
   end
 
   def test_service_worker_push_script_is_public

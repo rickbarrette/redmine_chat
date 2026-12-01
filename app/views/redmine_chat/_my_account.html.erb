@@ -3,7 +3,10 @@
     <legend><%= l(:label_chat) %></legend>
     <%= labelled_fields_for :pref, user.pref do |pref_fields| %>
       <p><%= pref_fields.select :chat_email, RedmineChat::EMAIL_MODES.map { |m| [l("label_chat_email_#{m}"), m] } %></p>
-      <p><%= pref_fields.check_box :chat_sound %></p>
+      <p>
+        <%= pref_fields.select :chat_sound, (RedmineChat::Sounds.any? || user.pref.chat_sound == 'custom' ? RedmineChat::SOUNDS : RedmineChat::SOUNDS - ['custom']).map { |m| [l("label_chat_sound_#{m}"), m] } %>
+        <button type="button" class="chat-sound-try"><%= l(:label_chat_sound_try) %></button>
+      </p>
     <% end %>
     <p>
       <label><%= l(:label_chat_devices) %></label>
