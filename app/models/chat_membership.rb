@@ -35,8 +35,18 @@ class ChatMembership < ApplicationRecord
   end
 
   # Unread messages in chats that aren't muted: the number on the bubble, the menu and the app icon
+  # Muted chats don't count, unless they @mentioned this person since they last read them
   def self.unread_total(user)
-    muted = where(user_id: user.id, muted: true).pluck(:conversation_id)
+    muted = where(user_id: user.id, muted: true).where('last_mention_message_id <= last_read_message_id').pluck(:conversation_id)
     unread_counts(user).except(*muted).values.sum
+  end
+
+  def mention_pending?
+    last_mention_message_id > last_read_message_id
+  end
+
+  # Muted chats stay quiet, except for a message that @mentions this person
+  def alerts_for?(message)
+    !muted? || last_mention_message_id >= message.id
   end
 end

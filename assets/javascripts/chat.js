@@ -146,6 +146,9 @@
       span.innerHTML = issueLinks(esc(node.nodeValue));
       node.replaceWith.apply(node, Array.prototype.slice.call(span.childNodes));
     });
+    box.content.querySelectorAll('.chat-mention[data-user-id="' + ME + '"]').forEach(function (span) {
+      span.classList.add('chat-mention-me');
+    });
     box.content.querySelectorAll('a[href]:not(.chat-issue)').forEach(function (a) {
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
@@ -187,8 +190,13 @@
     });
   }
 
+  // Muted chats don't count, unless they @mentioned this person
   function unreadTotal() {
-    return conversationList().reduce(function (sum, c) { return sum + (c.muted ? 0 : (c.unread || 0)); }, 0);
+    return conversationList().reduce(function (sum, c) { return sum + (c.muted && !c.mentioned ? 0 : (c.unread || 0)); }, 0);
+  }
+
+  function mentionsMe(message) {
+    return !!message && !message.secret && message.user_id !== ME && (message.mentions || []).indexOf(ME) >= 0;
   }
 
   function thread(id) {
@@ -272,11 +280,14 @@
     if (typing) delete typing[message.user_id];
 
     if (message.user_id !== ME && message.kind === 'text') {
-      if (!conversation.muted && (config.sound === 'retro' || config.sound === 'custom')) receiveSound(message);
+      var mentioned = mentionsMe(message);
+      var alerts = !conversation.muted || mentioned;
+      if (alerts && (config.sound === 'retro' || config.sound === 'custom')) receiveSound(message);
       if (viewing(conversation.id)) {
         markRead(conversation.id, message.id);
       } else {
         conversation.unread = (conversation.unread || 0) + 1;
+        if (mentioned) conversation.mentioned = true;
         popup(conversation, message);
       }
     }
@@ -311,7 +322,10 @@
     });
     if (data.user_id === ME) {
       var last = conversation.last_message;
-      if (!last || data.message_id >= last.id) conversation.unread = 0;
+      if (!last || data.message_id >= last.id) {
+        conversation.unread = 0;
+        conversation.mentioned = false;
+      }
       closeNotifications(conversation.id);
     }
     emit('read', conversation.id);
@@ -337,6 +351,7 @@
     var me = conversation.members.find(function (m) { return m.id === ME; });
     if (me && messageId && me.last_read_message_id >= messageId && !conversation.unread) return;
     conversation.unread = 0;
+    conversation.mentioned = false;
     if (me && messageId) me.last_read_message_id = Math.max(me.last_read_message_id, messageId);
     emit('read', id);
     clearTimeout(readTimers[id]);
@@ -423,7 +438,7 @@
   var toastBox = null;
 
   function popup(conversation, message) {
-    if (conversation.muted) return;
+    if (conversation.muted && !mentionsMe(message)) return;
     var focused = document.visibilityState === 'visible' && document.hasFocus();
     if (focused) {
       toast(conversation, message);
@@ -457,7 +472,7 @@
     showToast({
       conversationId: conversation.id,
       title: conversation.kind === 'direct' ? message.user_name : conversation.title,
-      body: (conversation.kind === 'direct' ? '' : message.user_name + ': ') + previewOf(message),
+      body: (conversation.kind === 'direct' ? '' : (mentionsMe(message) ? fmt(L.mentionedYou, { name: message.user_name }) : message.user_name) + ': ') + previewOf(message),
       userId: message.user_id,
       userName: message.user_name
     });
@@ -979,6 +994,7 @@
         '<span class="chat-item-bottom"><span class="chat-item-preview">' +
         esc(c.last_message ? (c.kind !== 'direct' && c.last_message.kind === 'text' ? c.last_message.user_name + ': ' : '') + previewOf(c.last_message) : '') +
         '</span>' + (c.muted ? '<span class="chat-muted" title="' + esc(L.unmute) + '">🔕</span>' : '') +
+        (c.unread && c.mentioned ? '<span class="chat-mentioned" title="' + esc(fmt(L.mentionedYou, { name: '' }).trim()) + '">@</span>' : '') +
         (c.unread ? '<span class="chat-unread">' + c.unread + '</span>' : '') + '</span></span></button>';
     }).join('') : '<p class="chat-empty">' + esc(this.search ? '' : L.noConversations) + '</p>';
   };
@@ -1037,6 +1053,7 @@
       '<div class="chat-messages" tabindex="0"></div>' +
       '<div class="chat-typing" aria-live="polite"></div>' +
       '<form class="chat-composer' + touchClass + '">' +
+        '<div class="chat-mention-list" role="listbox" hidden></div>' +
         '<div class="chat-error" hidden></div>' +
         '<div class="chat-pending" hidden></div>' +
         '<div class="chat-compose-row">' +
@@ -1103,13 +1120,25 @@
     });
     this.input.addEventListener('input', function () {
       self.autosize();
+      self.suggestMentions();
       if (self.input.value.trim()) sendTyping(self.current);
     });
     this.input.addEventListener('keydown', function (e) {
+      if (self.mentionKey(e)) return;
       if (e.key === 'Enter' && !e.shiftKey && !touch && !e.isComposing) {
         e.preventDefault();
         self.send();
       }
+    });
+    // mousedown, not click, so the message box keeps focus and its caret
+    this.main.querySelector('.chat-mention-list').addEventListener('mousedown', function (e) {
+      var choice = e.target.closest('[data-index]');
+      if (!choice) return;
+      e.preventDefault();
+      self.pickMention(Number(choice.dataset.index));
+    });
+    this.input.addEventListener('blur', function () {
+      setTimeout(function () { var l = self.main.querySelector('.chat-mention-list'); if (l) l.hidden = true; }, 150);
     });
     form.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -1129,6 +1158,70 @@
     this.renderTyping();
     this.renderSecret();
     if (!touch) this.input.focus();
+  };
+
+  // ---- @mentions: typing @ offers the chat's other members; picking one puts @login in the message
+
+  ChatView.prototype.mentionQuery = function () {
+    var before = this.input.value.slice(0, this.input.selectionStart);
+    var match = before.match(/(^|[^\w@.])@([\w.\-@]*)$/);
+    return match ? { text: match[2], start: before.length - match[2].length - 1 } : null;
+  };
+
+  ChatView.prototype.suggestMentions = function () {
+    var list = this.main.querySelector('.chat-mention-list');
+    var c = state.conversations[this.current];
+    var query = this.mentionQuery();
+    if (!list || !c || !query) { if (list) list.hidden = true; return; }
+    var q = query.text.toLowerCase();
+    this.mentionChoices = c.members.filter(function (m) {
+      return m.id !== ME && m.login && (m.login.toLowerCase().indexOf(q) === 0 ||
+        m.name.toLowerCase().split(/\s+/).some(function (w) { return w.indexOf(q) === 0; }));
+    }).slice(0, 8);
+    if (!this.mentionChoices.length) { list.hidden = true; return; }
+    this.mentionIndex = Math.min(this.mentionIndex || 0, this.mentionChoices.length - 1);
+    var index = this.mentionIndex;
+    list.innerHTML = this.mentionChoices.map(function (m, i) {
+      return '<button type="button" role="option" class="chat-mention-choice' + (i === index ? ' chat-mention-active' : '') +
+        '" data-index="' + i + '" aria-selected="' + (i === index) + '">' + avatar(m.id, m.name, 'chat-avatar-small') +
+        '<span>' + esc(m.name) + '</span><small>@' + esc(m.login) + '</small></button>';
+    }).join('');
+    list.hidden = false;
+  };
+
+  ChatView.prototype.pickMention = function (i) {
+    var member = (this.mentionChoices || [])[i];
+    var query = this.mentionQuery();
+    if (!member || !query) return;
+    var value = this.input.value;
+    var end = this.input.selectionStart;
+    var insert = '@' + member.login + ' ';
+    this.input.value = value.slice(0, query.start) + insert + value.slice(end);
+    var caret = query.start + insert.length;
+    this.input.setSelectionRange(caret, caret);
+    this.main.querySelector('.chat-mention-list').hidden = true;
+    this.mentionIndex = 0;
+    this.input.focus();
+    this.autosize();
+  };
+
+  // Arrow keys, Enter/Tab and Escape while the list is open; true when the key was used
+  ChatView.prototype.mentionKey = function (e) {
+    var list = this.main.querySelector('.chat-mention-list');
+    if (!list || list.hidden || !this.mentionChoices || !this.mentionChoices.length) return false;
+    var count = this.mentionChoices.length;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      this.mentionIndex = (this.mentionIndex + (e.key === 'ArrowDown' ? 1 : count - 1)) % count;
+      this.suggestMentions();
+    } else if (e.key === 'Enter' || e.key === 'Tab') {
+      this.pickMention(this.mentionIndex);
+    } else if (e.key === 'Escape') {
+      list.hidden = true;
+    } else {
+      return false;
+    }
+    e.preventDefault();
+    return true;
   };
 
   ChatView.prototype.autosize = function () {

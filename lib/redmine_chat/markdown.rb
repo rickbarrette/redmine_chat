@@ -32,7 +32,7 @@ module RedmineChat
       end
     end
 
-    def self.to_html(text)
+    def self.to_html(text, mentions: nil)
       return '' if text.blank?
 
       html = Redmine::WikiFormatting::CommonMark::MarkdownFilter.new(text, CONFIG).call
@@ -47,12 +47,38 @@ module RedmineChat
         end
       end)
       fragment.scrub!(IMAGES_AS_LINKS)
+      highlight_mentions(fragment, mentions) if mentions.present?
       fragment.to_s.strip
     end
 
+    # @login becomes <span class="chat-mention" data-user-id="…">@Full Name</span>, but not inside links or code
+    def self.highlight_mentions(fragment, users_by_login)
+      fragment.xpath('.//text()').each do |node|
+        next if node.ancestors.any? { |a| %w[a code pre].include?(a.name) }
+
+        text = node.text
+        pieces = []
+        last = 0
+        RedmineChat::Mentions.each(text, users_by_login) do |start, length, user|
+          pieces << Nokogiri::XML::Text.new(text[last...start], node.document) if start > last
+          span = Nokogiri::XML::Node.new('span', node.document)
+          span['class'] = 'chat-mention'
+          span['data-user-id'] = user.id.to_s
+          span.content = "@#{user.name}"
+          pieces << span
+          last = start + length
+        end
+        next if pieces.empty?
+
+        pieces << Nokogiri::XML::Text.new(text[last..], node.document) if last < text.length
+        pieces.each { |piece| node.add_previous_sibling(piece) }
+        node.remove
+      end
+    end
+
     # One line of plain text, for chat lists, notifications and toasts
-    def self.to_text(text)
-      Nokogiri::HTML5.fragment(to_html(text)).text.squish
+    def self.to_text(text, mentions: nil)
+      Nokogiri::HTML5.fragment(to_html(text, mentions: mentions)).text.squish
     end
   end
 end

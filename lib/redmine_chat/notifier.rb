@@ -17,9 +17,14 @@ module RedmineChat
       conversation = message.conversation
       conversation.update_column(:last_message_at, message.created_at)
       json = message.as_json_for(nil)
+      mentioned = message.alerted_user_ids
       conversation.memberships.each do |membership|
+        if mentioned.include?(membership.user_id)
+          membership.update_column(:last_mention_message_id, message.id)
+          membership.last_mention_message_id = message.id
+        end
         broadcast(membership.user_id, type: 'message', message: json)
-        next if membership.user_id == message.user_id || message.kind != 'text' || membership.muted?
+        next if membership.user_id == message.user_id || message.kind != 'text' || !membership.alerts_for?(message)
 
         ChatPushJob.perform_later(message.id, membership.user_id) unless Presence.focused?(membership.user_id)
         schedule_email(membership, message)
@@ -64,8 +69,11 @@ module RedmineChat
     def self.push_payload(message, user)
       conversation = message.conversation
       sender = message.user&.name.to_s
+      mentioned = message.alerted_user_ids.include?(user.id)
       title, body = if conversation.direct?
                       [sender, message.preview]
+                    elsif mentioned
+                      [conversation.title_for(user), "#{::I18n.t(:label_chat_mentioned_you, name: sender)}: #{message.preview}"]
                     else
                       [conversation.title_for(user), "#{sender}: #{message.preview}"]
                     end

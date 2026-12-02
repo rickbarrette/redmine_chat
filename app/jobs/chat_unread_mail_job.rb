@@ -13,7 +13,7 @@
 class ChatUnreadMailJob < ApplicationJob
   def perform(membership_id, message_id)
     membership = ChatMembership.find_by(id: membership_id)
-    return unless membership && !membership.muted?
+    return unless membership && (!membership.muted? || membership.mention_pending?)
 
     seen = [membership.last_read_message_id, membership.emailed_through_message_id].max
     return if seen >= message_id

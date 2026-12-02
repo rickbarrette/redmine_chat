@@ -362,3 +362,20 @@ a.chat-issue-closed { text-decoration: line-through; }
   .chat-delete { visibility: visible; }
 }
 .chat-sound-setting > button, .chat-sound-setting > em, .chat-sound-setting > input { margin-right: 8px; }
+
+/* @mentions */
+.chat-composer { position: relative; }
+.chat-mention-list {
+  position: absolute; left: 8px; bottom: 100%; z-index: 20; min-width: 220px; max-width: calc(100% - 16px);
+  margin-bottom: 4px; padding: 4px 0; border: 1px solid var(--chat-line); border-radius: 8px;
+  background: var(--chat-bg); box-shadow: 0 6px 20px rgba(0, 0, 0, .18);
+}
+.chat-app .chat-mention-choice {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 10px; border: 0;
+  background: none; color: inherit; text-align: left;
+}
+.chat-mention-choice small { margin-left: auto; color: var(--chat-muted); }
+.chat-app .chat-mention-choice.chat-mention-active, .chat-app .chat-mention-choice:hover { background: var(--chat-theirs); }
+.chat-mention { padding: 0 2px; border-radius: 4px; color: var(--oc-blue-7, #1c7ed6); font-weight: 600; }
+.chat-mention-me { background: var(--oc-yellow-2, #ffec99); color: var(--oc-gray-9, #212529); }
+.chat-mentioned { min-width: 18px; height: 18px; border-radius: 9px; background: var(--oc-red-6, #fa5252); color: #fff; font-size: 12px; font-weight: 700; text-align: center; line-height: 18px; }

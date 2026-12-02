@@ -43,6 +43,7 @@ en:
   label_chat_members: "%{count} people"
   label_chat_show_people: People in this chat
   label_chat_you: you
+  label_chat_mentioned_you: "%{name} mentioned you"
   label_chat_open_issue: Open the issue
   label_chat_today: Today
   label_chat_yesterday: Yesterday

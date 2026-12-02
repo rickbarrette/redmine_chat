@@ -51,6 +51,7 @@ class ChatMessage < ApplicationRecord
   def body=(text)
     @body = text.to_s
     @html = nil
+    @mentions = nil
     self.body_ciphertext = RedmineChat::Crypto.encrypt(@body)
   end
 
@@ -124,15 +125,31 @@ class ChatMessage < ApplicationRecord
     kind == 'text'
   end
 
-  # The text formatted as Markdown (safe HTML)
+  # The text formatted as Markdown (safe HTML), with @mentions of members highlighted
   def html
-    @html ||= RedmineChat::Markdown.to_html(body)
+    @html ||= RedmineChat::Markdown.to_html(body, mentions: members_by_login)
+  end
+
+  # Chat members this message @mentions: the ones highlighted in its formatted text, so not inside code or links
+  def mentions
+    return [] unless text? && body.present?
+
+    @mentions ||= begin
+      ids = html.scan(/class="chat-mention" data-user-id="(\d+)"/).flatten.map(&:to_i).uniq
+      members_by_login.values.select { |u| ids.include?(u.id) }.sort_by { |u| ids.index(u.id) }
+    end
+  end
+
+  # Mentions that alert people: not in secret messages (that would say something about one before it's opened),
+  # and not the sender
+  def alerted_user_ids
+    secret? ? [] : mentions.map(&:id) - [user_id]
   end
 
   def preview
     return "\u{1F512} #{l(:label_chat_secret_message)}" if secret?
 
-    text = text? ? RedmineChat::Markdown.to_text(body) : body.to_s.squish
+    text = text? ? RedmineChat::Markdown.to_text(body, mentions: members_by_login) : body.to_s.squish
     text = "\u{1F4CE} #{attachments.map(&:filename).join(', ')}" if text.blank? && attachments.any?
     text.truncate(120)
   end
@@ -166,6 +183,7 @@ class ChatMessage < ApplicationRecord
     if open && text?
       json[:html] = html
       json[:preview] = self.preview
+      json[:mentions] = mentions.map(&:id)
     end
     json[:attachment_count] = attachments.size if secret? && !open
     json[:attachments] = open ? attachments.map { |a| attachment_json(a) } : []
@@ -173,6 +191,10 @@ class ChatMessage < ApplicationRecord
   end
 
   private
+
+  def members_by_login
+    @members_by_login ||= conversation ? conversation.memberships.includes(:user).filter_map(&:user).index_by { |u| u.login.downcase } : {}
+  end
 
   def has_text_or_files
     errors.add(:base, l(:error_chat_empty)) if body.blank? && attachments.empty?

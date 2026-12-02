@@ -136,11 +136,12 @@ class ChatConversation < ApplicationRecord
       name: name,
       issue_id: issue_id,
       muted: membership&.muted || false,
+      mentioned: membership&.mention_pending? || false,
       unread: unread,
       last_message_at: (last_message_at || created_at)&.iso8601,
       last_message: last_message && last_message.as_json_for(user, preview: true),
       members: memberships.sort_by { |m| m.user&.name.to_s }.map do |m|
-        { id: m.user_id, name: m.user&.name.to_s, last_read_message_id: m.last_read_message_id }
+        { id: m.user_id, name: m.user&.name.to_s, login: m.user&.login.to_s, last_read_message_id: m.last_read_message_id }
       end
     }
   end
