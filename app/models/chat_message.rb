@@ -16,6 +16,7 @@ class ChatMessage < ApplicationRecord
 
   KINDS = %w[text system].freeze
   MAX_LENGTH = 10_000
+  EDIT_WINDOW = 15.minutes
 
   belongs_to :conversation, class_name: 'ChatConversation', inverse_of: :messages
   belongs_to :user
@@ -194,7 +195,19 @@ class ChatMessage < ApplicationRecord
     json[:attachments] = open ? attachments.map { |a| attachment_json(a) } : []
     json[:reactions] = deleted? ? [] : reactions_json
     json[:reply_to] = reply_json if reply_to && !deleted?
+    json[:edited] = edited_at.present? && !deleted?
     json
+  end
+
+  # The sender can change a text message's words for a while after sending it (not a secret one)
+  def editable_by?(user)
+    user && user_id == user.id && text? && !secret? && !deleted? && created_at > EDIT_WINDOW.ago
+  end
+
+  def edit!(text)
+    self.body = text.to_s.strip
+    self.edited_at = Time.current
+    save
   end
 
   # Adds a person's reaction, or takes it away if they'd already given that one

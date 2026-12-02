@@ -13,7 +13,7 @@ class ChatMessagesController < ChatBaseController
   PAGE = 50
 
   before_action :find_conversation_for_messages, only: [:index, :create]
-  before_action :find_message, only: [:reveal, :destroy, :react, :send_to_issue]
+  before_action :find_message, only: [:reveal, :update, :destroy, :react, :send_to_issue]
 
   def index
     scope = @conversation.messages.includes(:user, :attachments, reveals: :user, reactions: :user, reply_to: [:user, :attachments])
@@ -46,6 +46,15 @@ class ChatMessagesController < ChatBaseController
     @message.reveals.reset
     RedmineChat::Notifier.message_changed(@message)
     render json: @message.as_json_for(User.current, reveal: true)
+  end
+
+  # The sender changes their message's words (for a while after sending): no new notifications
+  def update
+    return render_errors(l(:error_chat_edit_window), status: :forbidden) unless @message.editable_by?(User.current)
+    return render_errors(@message.errors.full_messages) unless @message.edit!(params[:body])
+
+    RedmineChat::Notifier.message_changed(@message)
+    render json: @message.as_json_for(User.current)
   end
 
   # Toggles one of the quick reactions on a message

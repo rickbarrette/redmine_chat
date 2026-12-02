@@ -1015,6 +1015,7 @@
       this.files = [];
       this.secret = false;
       this.replyTo = null;
+      this.editing = null;
       // Where this person had read up to before opening it: the "New messages" line goes after that, and the
       // chat opens there instead of at the bottom
       var c = state.conversations[id];
@@ -1147,14 +1148,14 @@
     });
     this.input.addEventListener('keydown', function (e) {
       if (self.mentionKey(e)) return;
-      if (e.key === 'Escape' && self.replyTo) { self.setReply(null); return; }
+      if (e.key === 'Escape' && (self.replyTo || self.editing)) { self.cancelContext(); return; }
       if (e.key === 'Enter' && !e.shiftKey && !touch && !e.isComposing) {
         e.preventDefault();
         self.send();
       }
     });
     this.main.querySelector('.chat-replying').addEventListener('click', function (e) {
-      if (e.target.closest('.chat-reply-cancel')) self.setReply(null);
+      if (e.target.closest('.chat-reply-cancel')) self.cancelContext();
     });
     // mousedown, not click, so the message box keeps focus and its caret
     this.main.querySelector('.chat-mention-list').addEventListener('mousedown', function (e) {
@@ -1363,7 +1364,7 @@
         '<div class="chat-bubble-wrap">' +
         (mine || grouped || (c && c.kind === 'direct') ? '' : '<div class="chat-author">' + esc(m.user_name) + '</div>') +
         '<div class="chat-bubble' + (m.secret ? ' chat-secret-bubble' : '') + '">' + quoteHtml(m) + messageBody(m) +
-        '<time title="' + esc(date.toLocaleString()) + '">' + esc(timeOf(m.created_at)) + '</time></div>' +
+        '<time title="' + esc(date.toLocaleString()) + '">' + (m.edited ? '<span class="chat-edited">' + esc(L.edited) + '</span> ' : '') + esc(timeOf(m.created_at)) + '</time></div>' +
         reactionsHtml(m) +
         (!m.deleted ? '<button type="button" class="chat-actions" data-id="' + m.id + '" title="' + esc(L.actions) + '" aria-label="' + esc(L.actions) + '" aria-haspopup="true">⋯</button>' : '') +
         '</div></div>';
@@ -1439,6 +1440,9 @@
     var items = [];
     if (m.kind === 'text') items.push(['reply', L.reply]);
     if (m.kind === 'text' && !m.secret) items.push(['issue', L.sendToIssue]);
+    if (m.user_id === ME && m.kind === 'text' && !m.secret && Date.now() - new Date(m.created_at) < (config.editMinutes || 15) * 60000) {
+      items.push(['edit', L.edit]);
+    }
     if (m.user_id === ME && m.kind === 'text') items.push(['delete', L['delete']]);
     return items;
   };
@@ -1480,6 +1484,7 @@
   ChatView.prototype.messageAction = function (action, m) {
     if (action === 'delete') return this.remove(m.id);
     if (action === 'reply') return this.setReply(m);
+    if (action === 'edit') return this.setEditing(m);
     if (action === 'issue') return this.sendToIssue(m);
   };
 
@@ -1539,6 +1544,7 @@
 
   // The message being answered, shown above the message box with ✕ to stop replying
   ChatView.prototype.setReply = function (m) {
+    if (this.editing) this.setEditing(null);
     this.replyTo = m ? { id: m.id, user_name: m.user_name, preview: previewOf(m) } : null;
     var bar = this.main.querySelector('.chat-replying');
     if (!bar) return;
@@ -1546,6 +1552,43 @@
     bar.innerHTML = this.replyTo ? '<span><strong>' + esc(fmt(L.replyingTo, { name: this.replyTo.user_name })) + '</strong> ' +
       esc(this.replyTo.preview) + '</span><button type="button" class="chat-reply-cancel" title="' + esc(L.close) + '" aria-label="' + esc(L.close) + '">×</button>' : '';
     if (this.replyTo) this.input.focus();
+  };
+
+  // Editing one of my messages: its words go back in the message box, and sending saves them
+  ChatView.prototype.setEditing = function (m) {
+    var wasEditing = !!this.editing;
+    this.editing = m ? { id: m.id } : null;
+    this.replyTo = null;
+    var bar = this.main.querySelector('.chat-replying');
+    if (!bar) return;
+    bar.hidden = !m;
+    bar.innerHTML = m ? '<span><strong>' + esc(L.editing) + '</strong> ' + esc(previewOf(m)) + '</span>' +
+      '<button type="button" class="chat-reply-cancel" title="' + esc(L.close) + '" aria-label="' + esc(L.close) + '">×</button>' : '';
+    if (m) {
+      this.input.value = m.body || '';
+      this.autosize();
+      this.input.focus();
+      this.input.setSelectionRange(this.input.value.length, this.input.value.length);
+    } else if (wasEditing) {
+      this.input.value = '';
+      this.autosize();
+    }
+  };
+
+  ChatView.prototype.cancelContext = function () {
+    if (this.editing) this.setEditing(null);
+    else this.setReply(null);
+  };
+
+  ChatView.prototype.saveEdit = function () {
+    var self = this;
+    var id = this.editing.id;
+    var body = this.input.value.trim();
+    if (!body) return;
+    api('PATCH', path(U.message, id), { body: body }).then(function (message) {
+      changeMessage(message);
+      self.setEditing(null);
+    }).catch(function (e) { self.showError(e.message); });
   };
 
   // Scrolls to a message and flashes it (a reply's quote), if it's loaded
@@ -1642,6 +1685,7 @@
 
   ChatView.prototype.send = function () {
     if (this.sending) return;
+    if (this.editing) return this.saveEdit();
     var self = this;
     var id = this.current;
     var body = this.input.value.trim();
