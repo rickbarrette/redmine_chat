@@ -51,6 +51,7 @@ en:
   label_chat_record_voice: Record a voice message
   label_chat_recording: Recording
   label_chat_voice_message: Voice message
+  label_chat_online: Online
   label_chat_cancel: Cancel
   error_chat_mic_blocked: "The microphone isn't available. Allow it for this site in the browser's settings."
   label_chat_editing: Editing your message

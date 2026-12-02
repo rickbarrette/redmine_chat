@@ -26,7 +26,8 @@ class ChatConversationsController < ChatBaseController
         c.as_json_for(User.current, unread: unread[c.id].to_i, last_message: last[c.id])
       end,
       unread_total: ChatMembership.unread_total(User.current),
-      latest_message_id: last_ids.values.max.to_i
+      latest_message_id: last_ids.values.max.to_i,
+      online: RedmineChat::Presence.online_ids(conversations.flat_map { |c| c.memberships.map(&:user_id) }.uniq - [User.current.id])
     }
   end
 

@@ -204,4 +204,12 @@ class ChatApiTest < Redmine::IntegrationTest
     get '/manifest.webmanifest'
     assert_includes JSON.parse(response.body)['shortcuts'].map { |s| s['url'] }, '/chat'
   end
+
+  def test_chat_list_says_who_is_online
+    direct_chat
+    RedmineChat::Presence.connect(3)
+    log_user('jsmith', 'jsmith')
+    get '/chat/conversations', as: :json
+    assert_equal [3], response.parsed_body['online']
+  end
 end

@@ -14,7 +14,32 @@ module RedmineChat
   # one), and starts empty after a restart (people get a push until their tabs reconnect).
   module Presence
     @focused = Hash.new(0)
+    @connected = Hash.new(0)
     @lock = Mutex.new
+
+    # Online: at least one Redmine tab open (a live connection), whether or not it's in front. Returns true when
+    # this made them come online, or go offline, so others can be told.
+    def self.connect(user_id)
+      @lock.synchronize { (@connected[user_id] += 1) == 1 }
+    end
+
+    def self.disconnect(user_id)
+      @lock.synchronize do
+        @connected[user_id] -= 1
+        next false if @connected[user_id].positive?
+
+        @connected.delete(user_id)
+        true
+      end
+    end
+
+    def self.online?(user_id)
+      @lock.synchronize { @connected.key?(user_id) }
+    end
+
+    def self.online_ids(user_ids)
+      @lock.synchronize { user_ids.select { |id| @connected.key?(id) } }
+    end
 
     def self.focus(user_id)
       @lock.synchronize { @focused[user_id] += 1 }
@@ -32,7 +57,10 @@ module RedmineChat
     end
 
     def self.reset
-      @lock.synchronize { @focused.clear }
+      @lock.synchronize do
+        @focused.clear
+        @connected.clear
+      end
     end
   end
 end

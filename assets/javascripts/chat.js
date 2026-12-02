@@ -78,6 +78,11 @@
     return ((words[0] || '?').charAt(0) + (words.length > 1 ? words[words.length - 1].charAt(0) : '')).toUpperCase();
   }
 
+  // A person's avatar, with a green dot while they have Redmine open
+  function personAvatar(id, name, extraClass) {
+    return avatar(id, name, (extraClass || '') + (id !== ME && state.present[id] ? ' chat-online' : ''));
+  }
+
   function avatar(id, name, extraClass) {
     var hue = (Number(id) * 137) % 360;
     return '<span class="chat-avatar ' + (extraClass || '') + '" style="--chat-hue:' + hue + '" aria-hidden="true">' +
@@ -178,6 +183,7 @@
     typing: {},         // conversation id -> { userId: { name, until } }
     issues: {},         // issue id -> issue, or null when it can't be seen
     online: false,
+    present: {},        // user id -> true while they have Redmine open
     pushOn: false
   };
   var listeners = [];
@@ -211,6 +217,8 @@
       state.conversations = {};
       data.conversations.forEach(function (c) { state.conversations[c.id] = c; });
       state.lastMessageId = Math.max(state.lastMessageId, data.latest_message_id || 0);
+      state.present = {};
+      (data.online || []).forEach(function (id) { state.present[id] = true; });
       state.loaded = true;
       emit('conversations');
     });
@@ -400,6 +408,10 @@
         else if (data.type === 'message_changed') changeMessage(data.message);
         else if (data.type === 'read') onRead(data);
         else if (data.type === 'typing') onTyping(data);
+        else if (data.type === 'presence') {
+          if (data.online) state.present[data.user_id] = true; else delete state.present[data.user_id];
+          emit('presence', data.user_id);
+        }
         else if (data.type === 'conversation') loadConversation(data.conversation_id).catch(function () {});
       }
     });
@@ -967,7 +979,7 @@
   };
 
   ChatView.prototype.update = function (event, detail) {
-    if (event === 'conversations' || event === 'conversation' || event === 'message' || event === 'read' || event === 'typing') {
+    if (event === 'conversations' || event === 'conversation' || event === 'message' || event === 'read' || event === 'typing' || event === 'presence') {
       this.renderList();
     }
     if (this.screen !== 'thread' || !this.current) return;
@@ -978,6 +990,7 @@
     }
     if (event === 'read' && detail === this.current) this.renderSeen();
     if (event === 'typing' && detail === this.current) this.renderTyping();
+    if (event === 'presence' || event === 'conversations') this.renderHeader();
     if (event === 'online') this.root.classList.toggle('chat-offline', !state.online && everConnected);
   };
 
@@ -991,7 +1004,7 @@
     var current = this.screen === 'thread' ? this.current : null;
     this.list.innerHTML = items.length ? items.map(function (c) {
       var other = c.kind === 'direct' ? (c.members.find(function (m) { return m.id !== ME; }) || c.members[0]) : null;
-      var icon = other ? avatar(other.id, other.name) : avatar(c.id, c.issue_id ? '#' : c.title, 'chat-avatar-group');
+      var icon = other ? personAvatar(other.id, other.name) : avatar(c.id, c.issue_id ? '#' : c.title, 'chat-avatar-group');
       return '<button type="button" role="listitem" class="chat-item' + (c.id === current ? ' chat-item-current' : '') +
         (c.unread ? ' chat-item-unread' : '') + '" data-id="' + c.id + '">' + icon +
         '<span class="chat-item-text"><span class="chat-item-top"><strong>' + esc(c.title) + '</strong>' +
@@ -1220,7 +1233,7 @@
     var index = this.mentionIndex;
     list.innerHTML = this.mentionChoices.map(function (m, i) {
       return '<button type="button" role="option" class="chat-mention-choice' + (i === index ? ' chat-mention-active' : '') +
-        '" data-index="' + i + '" aria-selected="' + (i === index) + '">' + avatar(m.id, m.name, 'chat-avatar-small') +
+        '" data-index="' + i + '" aria-selected="' + (i === index) + '">' + personAvatar(m.id, m.name, 'chat-avatar-small') +
         '<span>' + esc(m.name) + '</span><small>@' + esc(m.login) + '</small></button>';
     }).join('');
     list.hidden = false;
@@ -1270,15 +1283,17 @@
     var c = state.conversations[this.current];
     if (!c || !this.main.querySelector('.chat-thread-title')) return;
     var group = c.kind !== 'direct';
+    var other = group ? null : c.members.find(function (m) { return m.id !== ME; });
     var others = c.members.filter(function (m) { return m.id !== ME; }).map(function (m) { return m.name; });
     var sub = group ? '<button type="button" class="chat-members-toggle" aria-expanded="false" title="' +
-      esc(fmt(L.members, { count: c.members.length })) + '">' + esc(others.concat(L.you).join(', ')) + '</button>' : '';
+      esc(fmt(L.members, { count: c.members.length })) + '">' + esc(others.concat(L.you).join(', ')) + '</button>' :
+      (other && state.present[other.id] ? '<span class="chat-online-text">' + esc(L.online) + '</span>' : '');
     var issue = c.issue_id ? (sub ? '<span class="chat-sep">\u00a0·</span>' : '') + '<a href="' + esc(path(U.issue, c.issue_id)) + '">' + esc(L.openIssue) + '</a>' : '';
     this.main.querySelector('.chat-thread-title').innerHTML = '<strong>' + esc(c.title) + '</strong>' +
       ((sub || issue) ? '<small>' + sub + issue + '</small>' : '');
     var panel = this.main.querySelector('.chat-members');
     panel.innerHTML = '<ul>' + c.members.map(function (m) {
-      return '<li>' + avatar(m.id, m.name, 'chat-avatar-small') + '<span>' + esc(m.name) +
+      return '<li>' + personAvatar(m.id, m.name, 'chat-avatar-small') + '<span>' + esc(m.name) +
         (m.id === ME ? ' <em>(' + esc(L.you) + ')</em>' : '') + '</span></li>';
     }).join('') + '</ul>';
     if (!group) panel.hidden = true;
@@ -1881,7 +1896,7 @@
       api('GET', U.users + '?q=' + encodeURIComponent(search.value.trim())).then(function (data) {
         list.innerHTML = data.users.filter(function (u) { return !existing[u.id]; }).map(function (u) {
           return '<button type="button" role="listitem" class="chat-person' + (picked[u.id] ? ' chat-person-picked' : '') +
-            '" data-id="' + u.id + '" data-name="' + esc(u.name) + '">' + avatar(u.id, u.name) + '<span>' + esc(u.name) + '</span></button>';
+            '" data-id="' + u.id + '" data-name="' + esc(u.name) + '">' + personAvatar(u.id, u.name) + '<span>' + esc(u.name) + '</span></button>';
         }).join('');
       }).catch(function () {});
     }

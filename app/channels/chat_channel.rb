@@ -16,10 +16,12 @@ class ChatChannel < ActionCable::Channel::Base
   def subscribed
     @focused = false
     stream_for "user:#{current_user.id}"
+    RedmineChat::Notifier.presence_changed(current_user, true) if RedmineChat::Presence.connect(current_user.id)
   end
 
   def unsubscribed
     RedmineChat::Presence.blur(current_user.id) if @focused
+    RedmineChat::Notifier.presence_changed(current_user, false) if RedmineChat::Presence.disconnect(current_user.id)
   end
 
   def focus(data)

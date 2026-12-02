@@ -47,6 +47,15 @@ module RedmineChat
       end
     end
 
+    # Someone came online or went offline: everyone they share a chat with sees their dot change
+    def self.presence_changed(user, online)
+      payload = { type: 'presence', user_id: user.id, online: online }
+      chats = ChatMembership.where(user_id: user.id).select(:conversation_id)
+      ChatMembership.where(conversation_id: chats).where.not(user_id: user.id).distinct.pluck(:user_id).each do |id|
+        broadcast(id, payload)
+      end
+    end
+
     # Someone read up to a message: their other tabs clear the unread count, and others see "Seen"
     def self.read(membership)
       payload = { type: 'read', conversation_id: membership.conversation_id, user_id: membership.user_id,

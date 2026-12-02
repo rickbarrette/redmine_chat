@@ -65,6 +65,24 @@ class ChatChannelTest < ActionCable::Channel::TestCase
     assert_not RedmineChat::Presence.focused?(2)
   end
 
+  def test_coming_online_and_going_offline_tells_people_who_share_a_chat
+    direct_chat
+    stub_connection current_user: jsmith, session_token: nil
+    assert_broadcast_on(ChatChannel.broadcasting_for('user:3'), type: 'presence', user_id: 2, online: true) { subscribe }
+    assert RedmineChat::Presence.online?(2)
+    assert_no_broadcasts(ChatChannel.broadcasting_for('user:4')) { unsubscribe }
+    assert_not RedmineChat::Presence.online?(2)
+  end
+
+  def test_a_second_tab_does_not_announce_again
+    direct_chat
+    RedmineChat::Presence.connect(2)
+    stub_connection current_user: jsmith, session_token: nil
+    assert_no_broadcasts(ChatChannel.broadcasting_for('user:3')) { subscribe }
+    unsubscribe
+    assert RedmineChat::Presence.online?(2), 'the other tab is still open'
+  end
+
   def test_typing_goes_to_the_other_members_only
     chat = direct_chat
     stub_connection current_user: jsmith, session_token: nil
