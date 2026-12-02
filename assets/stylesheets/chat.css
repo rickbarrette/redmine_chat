@@ -436,3 +436,19 @@ a.chat-issue-closed { text-decoration: line-through; }
 .chat-app .chat-reply-cancel { border: 0; background: none; color: inherit; font-size: 18px; line-height: 1; }
 @keyframes chat-flash { from { background: var(--oc-yellow-2, #ffec99); } to { background: transparent; } }
 .chat-flash { animation: chat-flash 1.6s ease-out; border-radius: 8px; }
+
+/* Send to issue */
+.chat-dialog { position: absolute; inset: 0; z-index: 40; display: flex; align-items: flex-start; justify-content: center; padding-top: 60px; background: rgba(0, 0, 0, .25); }
+.chat-main { position: relative; }
+.chat-dialog-box { width: min(440px, calc(100% - 24px)); max-height: 70%; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; background: var(--chat-bg); box-shadow: 0 10px 30px rgba(0, 0, 0, .3); }
+.chat-dialog-box header { display: flex; align-items: center; justify-content: space-between; }
+.chat-app .chat-dialog-close { border: 0; background: none; color: inherit; font-size: 20px; line-height: 1; }
+.chat-issue-search { width: 100%; box-sizing: border-box; }
+.chat-issue-results { overflow-y: auto; }
+.chat-app .chat-issue-choice { display: block; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: inherit; text-align: left; }
+.chat-app .chat-issue-choice:hover:not(:disabled) { background: var(--chat-theirs); }
+.chat-app .chat-issue-choice:disabled { opacity: .5; cursor: not-allowed; }
+.chat-issue-choice small { display: block; color: var(--chat-muted); }
+.chat-dialog-status { margin: 0; color: var(--oc-red-7, #f03e3e); font-size: 13px; }
+.chat-error.chat-notice { color: var(--oc-green-8, #2f9e44); }
+.chat-error.chat-notice a { color: inherit; font-weight: 600; }

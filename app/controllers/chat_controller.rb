@@ -33,13 +33,20 @@ class ChatController < ChatBaseController
   end
 
   # Subjects for #123 links in messages, only for issues this person can see
+  # Issues by id (for #123 links), or found by number or subject (q) for Send to issue. Only ones this person can
+  # see; notes says whether they can add a note to it.
   def issues
-    ids = params[:ids].to_s.split(',').map(&:to_i).select(&:positive?).uniq.first(50)
-    issues = Issue.visible.where(id: ids).includes(:tracker, :status)
+    issues = if params[:q].present?
+               find_issues(params[:q].to_s.strip)
+             else
+               ids = params[:ids].to_s.split(',').map(&:to_i).select(&:positive?).uniq.first(50)
+               Issue.visible.where(id: ids).includes(:tracker, :status, :project)
+             end
     render json: {
       issues: issues.map do |issue|
         { id: issue.id, subject: issue.subject, tracker: issue.tracker.name, status: issue.status.name,
-          closed: issue.closed?, url: issue_path(issue) }
+          closed: issue.closed?, url: issue_path(issue), project: issue.project.name,
+          notes: User.current.allowed_to?(:add_issue_notes, issue.project) }
       end
     }
   end
@@ -51,5 +58,19 @@ class ChatController < ChatBaseController
 
     conversation = ChatConversation.for_issue(issue, User.current)
     redirect_to chat_conversation_page_path(conversation)
+  end
+
+  private
+
+  def find_issues(query)
+    scope = Issue.visible.includes(:tracker, :status, :project)
+    number = query.delete_prefix('#')
+    if number.match?(/\A\d+\z/)
+      scope.where(id: number.to_i).to_a
+    else
+      scope.where('LOWER(issues.subject) LIKE ?', "%#{ActiveRecord::Base.sanitize_sql_like(query.downcase)}%")
+           .references(:status).order(IssueStatus.arel_table[:is_closed].asc, Issue.arel_table[:updated_on].desc)
+           .limit(10).to_a
+    end
   end
 end

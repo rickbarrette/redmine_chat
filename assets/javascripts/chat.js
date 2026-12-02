@@ -1415,6 +1415,7 @@
   ChatView.prototype.messageActions = function (m) {
     var items = [];
     if (m.kind === 'text') items.push(['reply', L.reply]);
+    if (m.kind === 'text' && !m.secret) items.push(['issue', L.sendToIssue]);
     if (m.user_id === ME && m.kind === 'text') items.push(['delete', L['delete']]);
     return items;
   };
@@ -1456,6 +1457,61 @@
   ChatView.prototype.messageAction = function (action, m) {
     if (action === 'delete') return this.remove(m.id);
     if (action === 'reply') return this.setReply(m);
+    if (action === 'issue') return this.sendToIssue(m);
+  };
+
+  // Send to issue: find an issue by number or subject, then the message becomes a note on it
+  ChatView.prototype.sendToIssue = function (m) {
+    var self = this;
+    var dialog = el('<div class="chat-dialog" role="dialog" aria-label="' + esc(L.sendToIssue) + '">' +
+      '<div class="chat-dialog-box"><header><strong>' + esc(L.sendToIssue) + '</strong>' +
+      '<button type="button" class="chat-dialog-close" aria-label="' + esc(L.close) + '">×</button></header>' +
+      '<input type="search" class="chat-issue-search" placeholder="' + esc(L.findIssue) + '" aria-label="' + esc(L.findIssue) + '">' +
+      '<div class="chat-issue-results" role="listbox"></div><p class="chat-dialog-status" role="status"></p></div></div>');
+    this.main.appendChild(dialog);
+    var search = dialog.querySelector('.chat-issue-search');
+    var results = dialog.querySelector('.chat-issue-results');
+    var status = dialog.querySelector('.chat-dialog-status');
+    var close = function () { dialog.remove(); self.input.focus(); };
+    var timer = null;
+    var find = function () {
+      var q = search.value.trim();
+      if (!q) { results.innerHTML = ''; return; }
+      api('GET', U.issues + '?q=' + encodeURIComponent(q)).then(function (data) {
+        if (search.value.trim() !== q) return;
+        results.innerHTML = data.issues.length ? data.issues.map(function (i) {
+          return '<button type="button" role="option" class="chat-issue-choice" data-id="' + i.id + '"' + (i.notes ? '' : ' disabled title="' + esc(L.noNotes) + '"') + '>' +
+            '<strong>#' + i.id + '</strong> ' + esc(i.subject) + '<small>' + esc(i.project + ' · ' + i.status) + '</small></button>';
+        }).join('') : '<p class="chat-empty">' + esc(L.noIssues) + '</p>';
+      }).catch(function () {});
+    };
+    search.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(find, 250); });
+    dialog.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+    dialog.addEventListener('click', function (e) {
+      if (e.target === dialog || e.target.closest('.chat-dialog-close')) return close();
+      var choice = e.target.closest('.chat-issue-choice');
+      if (!choice || choice.disabled) return;
+      results.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+      api('POST', path(U.messageIssue, m.id), { issue_id: Number(choice.dataset.id) }).then(function (data) {
+        close();
+        self.notice('<a href="' + esc(data.url) + '">' + esc(fmt(L.sentToIssue, { id: data.issue_id }) + ' ' + data.subject) + '</a>');
+      }).catch(function (err) {
+        status.textContent = err.message;
+        results.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+      });
+    });
+    search.focus();
+  };
+
+  // A short note above the message box that goes away on its own
+  ChatView.prototype.notice = function (html) {
+    var box = this.main.querySelector('.chat-error');
+    if (!box) return;
+    box.innerHTML = html;
+    box.classList.add('chat-notice');
+    box.hidden = false;
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(function () { box.hidden = true; box.classList.remove('chat-notice'); }, 8000);
   };
 
   // The message being answered, shown above the message box with ✕ to stop replying
@@ -1548,6 +1604,7 @@
   ChatView.prototype.showError = function (message) {
     var box = this.main.querySelector('.chat-error');
     if (!box) return window.alert(message);
+    box.classList.remove('chat-notice');
     box.textContent = message || '';
     box.hidden = !message;
   };

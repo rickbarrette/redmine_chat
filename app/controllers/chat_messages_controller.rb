@@ -13,7 +13,7 @@ class ChatMessagesController < ChatBaseController
   PAGE = 50
 
   before_action :find_conversation_for_messages, only: [:index, :create]
-  before_action :find_message, only: [:reveal, :destroy, :react]
+  before_action :find_message, only: [:reveal, :destroy, :react, :send_to_issue]
 
   def index
     scope = @conversation.messages.includes(:user, :attachments, reveals: :user, reactions: :user, reply_to: [:user, :attachments])
@@ -55,6 +55,23 @@ class ChatMessagesController < ChatBaseController
     @message.toggle_reaction!(User.current, params[:emoji])
     RedmineChat::Notifier.message_changed(@message)
     render json: @message.as_json_for(User.current)
+  end
+
+  # Copies a message to an issue: its text as a note (saying who wrote it and when) and its files as attachments
+  def send_to_issue
+    return render_errors(l(:error_chat_send_secret)) if @message.secret? || @message.deleted? || @message.kind != 'text'
+
+    issue = Issue.visible.find_by(id: params[:issue_id])
+    return render_404 unless issue
+    return deny_access unless User.current.allowed_to?(:add_issue_notes, issue.project)
+
+    note = l(:text_chat_sent_to_issue, name: @message.user&.name.to_s, time: format_time(@message.created_at))
+    note = "#{note}\n\n#{@message.body}" if @message.body.present?
+    issue.init_journal(User.current, note)
+    @message.attachments.each { |a| issue.attachments << a.copy(author: User.current, container: issue) }
+    return render_errors(issue.errors.full_messages) unless issue.save
+
+    render json: { issue_id: issue.id, subject: issue.subject, url: issue_path(issue, anchor: "note-#{issue.journals.count}") }
   end
 
   def destroy

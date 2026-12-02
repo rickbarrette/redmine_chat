@@ -76,6 +76,7 @@ module RedmineChat
         message: chat_message_path(id: ':id').sub('%3Aid', ':id'),
         reveal: chat_message_reveal_path(id: ':id').sub('%3Aid', ':id'),
         reactions: chat_message_reactions_path(id: ':id').sub('%3Aid', ':id'),
+        messageIssue: chat_message_issue_path(id: ':id').sub('%3Aid', ':id'),
         updates: chat_updates_path,
         users: chat_users_path,
         issues: chat_issues_path,
@@ -87,7 +88,8 @@ module RedmineChat
 
     LABELS = %i[
       label_chat_show_people label_chat_you label_chat_mentioned_you label_chat_actions label_chat_react
-      label_chat_reply label_chat_replying_to
+      label_chat_reply label_chat_replying_to label_chat_send_to_issue label_chat_find_issue label_chat_sent_to_issue
+      label_chat_no_issues label_chat_no_notes
       label_chat label_chat_new label_chat_search label_chat_no_conversations label_chat_pick_conversation
       label_chat_start label_chat_group_name label_chat_people label_chat_send label_chat_message_placeholder
       label_chat_secret_placeholder label_chat_secret_message label_chat_secret_on label_chat_reveal
