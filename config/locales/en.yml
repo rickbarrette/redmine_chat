@@ -45,7 +45,7 @@ en:
   label_chat_you: you
   label_chat_actions: Message actions
   label_chat_react: React
-  label_chat_reply: Reply
+  label_chat_reply_to: Reply
   label_chat_new_messages: New messages
   label_chat_edit: Edit
   label_chat_editing: Editing your message

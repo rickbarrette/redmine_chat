@@ -1438,7 +1438,7 @@
   // The ⋯ menu on a message: reactions, then what this person can do with it
   ChatView.prototype.messageActions = function (m) {
     var items = [];
-    if (m.kind === 'text') items.push(['reply', L.reply]);
+    if (m.kind === 'text') items.push(['reply', L.replyTo]);
     if (m.kind === 'text' && !m.secret) items.push(['issue', L.sendToIssue]);
     if (m.user_id === ME && m.kind === 'text' && !m.secret && Date.now() - new Date(m.created_at) < (config.editMinutes || 15) * 60000) {
       items.push(['edit', L.edit]);
