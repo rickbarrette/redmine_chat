@@ -305,7 +305,7 @@
         if (m.id !== message.id) return m;
         // Keep a secret this person revealed open until its text is gone
         if (m.revealed && message.secret && !message.deleted && !message.expired) {
-          return Object.assign({}, m, { seen_by: message.seen_by });
+          return Object.assign({}, m, { seen_by: message.seen_by, reactions: message.reactions });
         }
         return message;
       });
@@ -1096,8 +1096,16 @@
     this.messagesBox.addEventListener('click', function (e) {
       var reveal = e.target.closest('.chat-reveal');
       if (reveal) return self.reveal(Number(reveal.dataset.id));
-      var del = e.target.closest('.chat-delete');
-      if (del) return self.remove(Number(del.dataset.id));
+      var actions = e.target.closest('.chat-actions');
+      if (actions) {
+        var open = actions.getAttribute('aria-expanded');
+        self.closeActions();
+        if (!open) self.openActions(actions);
+        return;
+      }
+      if (!e.target.closest('.chat-action-menu')) self.closeActions();
+      var reaction = e.target.closest('.chat-reaction');
+      if (reaction) return self.react(Number(reaction.dataset.id), reaction.dataset.emoji);
       if (e.target.closest('.chat-older')) self.loadOlder();
     });
 
@@ -1335,7 +1343,8 @@
         (mine || grouped || (c && c.kind === 'direct') ? '' : '<div class="chat-author">' + esc(m.user_name) + '</div>') +
         '<div class="chat-bubble' + (m.secret ? ' chat-secret-bubble' : '') + '">' + messageBody(m) +
         '<time title="' + esc(date.toLocaleString()) + '">' + esc(timeOf(m.created_at)) + '</time></div>' +
-        (mine && !m.deleted ? '<button type="button" class="chat-delete" data-id="' + m.id + '" title="' + esc(L['delete']) + '" aria-label="' + esc(L['delete']) + '">🗑</button>' : '') +
+        reactionsHtml(m) +
+        (!m.deleted ? '<button type="button" class="chat-actions" data-id="' + m.id + '" title="' + esc(L.actions) + '" aria-label="' + esc(L.actions) + '" aria-haspopup="true">⋯</button>' : '') +
         '</div></div>';
       previous = m;
     });
@@ -1376,6 +1385,69 @@
     }
     return html;
   }
+
+  // Reactions under a bubble: each emoji with how many, who (on hover), and mine marked; tap one to toggle it
+  function reactionsHtml(m) {
+    if (!m.reactions || !m.reactions.length) return '';
+    return '<div class="chat-reactions">' + m.reactions.map(function (r) {
+      var mine = r.user_ids.indexOf(ME) >= 0;
+      return '<button type="button" class="chat-reaction' + (mine ? ' chat-reaction-mine' : '') + '" data-id="' + m.id +
+        '" data-emoji="' + esc(r.emoji) + '" title="' + esc(r.names.join(', ')) + '" aria-pressed="' + mine + '">' +
+        esc(r.emoji) + ' <span>' + r.user_ids.length + '</span></button>';
+    }).join('') + '</div>';
+  }
+
+  // The ⋯ menu on a message: reactions, then what this person can do with it
+  ChatView.prototype.messageActions = function (m) {
+    var items = [];
+    if (m.user_id === ME && m.kind === 'text') items.push(['delete', L['delete']]);
+    return items;
+  };
+
+  ChatView.prototype.openActions = function (button) {
+    this.closeActions();
+    var self = this;
+    var m = thread(this.current).messages.find(function (x) { return x.id === Number(button.dataset.id); });
+    if (!m) return;
+    var menu = el('<div class="chat-action-menu" role="menu">' +
+      '<div class="chat-action-emoji">' + (config.reactions || []).map(function (e) {
+        return '<button type="button" role="menuitem" data-emoji="' + esc(e) + '" title="' + esc(L.react) + ' ' + esc(e) + '">' + esc(e) + '</button>';
+      }).join('') + '</div>' +
+      this.messageActions(m).map(function (i) {
+        return '<button type="button" role="menuitem" class="chat-action-item" data-action="' + i[0] + '">' + esc(i[1]) + '</button>';
+      }).join('') + '</div>');
+    menu.dataset.id = m.id;
+    button.parentNode.appendChild(menu);
+    button.setAttribute('aria-expanded', 'true');
+    // Opens upward when there isn't room under the message
+    if (menu.getBoundingClientRect().bottom > this.messagesBox.getBoundingClientRect().bottom) menu.classList.add('chat-action-up');
+    menu.addEventListener('click', function (e) {
+      var emoji = e.target.closest('[data-emoji]');
+      var action = e.target.closest('[data-action]');
+      self.closeActions();
+      if (emoji) self.react(m.id, emoji.dataset.emoji);
+      else if (action) self.messageAction(action.dataset.action, m);
+    });
+    var first = menu.querySelector('button');
+    if (first) first.focus();
+  };
+
+  ChatView.prototype.closeActions = function () {
+    if (!this.messagesBox) return;
+    this.messagesBox.querySelectorAll('.chat-action-menu').forEach(function (menu) { menu.remove(); });
+    this.messagesBox.querySelectorAll('.chat-actions[aria-expanded]').forEach(function (b) { b.removeAttribute('aria-expanded'); });
+  };
+
+  ChatView.prototype.messageAction = function (action, m) {
+    if (action === 'delete') return this.remove(m.id);
+  };
+
+  ChatView.prototype.react = function (messageId, emoji) {
+    var self = this;
+    api('POST', path(U.reactions, messageId), { emoji: emoji }).then(function (message) {
+      changeMessage(message);
+    }).catch(function (e) { self.showError(e.message); });
+  };
 
   function attachmentsHtml(list) {
     if (!list.length) return '';

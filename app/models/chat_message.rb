@@ -22,6 +22,8 @@ class ChatMessage < ApplicationRecord
   has_many :attachments, as: :container, dependent: :destroy
   has_many :reveals, class_name: 'ChatSecretReveal', foreign_key: :message_id, inverse_of: :message,
                      dependent: :delete_all
+  has_many :reactions, class_name: 'ChatReaction', foreign_key: :message_id, inverse_of: :message,
+                       dependent: :delete_all
 
   validates :kind, inclusion: { in: KINDS }
   validate :has_text_or_files
@@ -94,6 +96,7 @@ class ChatMessage < ApplicationRecord
   # Deletes a message for everyone (the sender's own), leaving "message deleted" in its place
   def delete_for_everyone!
     attachments.destroy_all
+    reactions.delete_all
     update_columns(body_ciphertext: nil, deleted_at: Time.current, updated_at: Time.current)
     @body = nil
     @html = nil
@@ -187,7 +190,21 @@ class ChatMessage < ApplicationRecord
     end
     json[:attachment_count] = attachments.size if secret? && !open
     json[:attachments] = open ? attachments.map { |a| attachment_json(a) } : []
+    json[:reactions] = deleted? ? [] : reactions_json
     json
+  end
+
+  # Adds a person's reaction, or takes it away if they'd already given that one
+  def toggle_reaction!(user, emoji)
+    existing = reactions.find_by(user_id: user.id, emoji: emoji)
+    if existing
+      existing.destroy
+    else
+      reactions.create!(user: user, emoji: emoji)
+    end
+    reactions.reset
+  rescue ActiveRecord::RecordNotUnique
+    reactions.reset
   end
 
   private
@@ -207,6 +224,13 @@ class ChatMessage < ApplicationRecord
 
   def notify
     RedmineChat::Notifier.message_created(self)
+  end
+
+  # One entry per emoji, in the order they were first given
+  def reactions_json
+    reactions.sort_by { |r| [r.created_at, r.id] }.group_by(&:emoji).map do |emoji, list|
+      { emoji: emoji, user_ids: list.map(&:user_id), names: list.map { |r| r.user&.name.to_s } }
+    end
   end
 
   def attachment_json(attachment)

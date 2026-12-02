@@ -53,6 +53,7 @@ module RedmineChat
         impersonating: controller&.session&.[](:true_user_id).present?,
         sound: user.pref.chat_sound,
         soundUrls: RedmineChat::Sounds.urls(self),
+        reactions: ChatReaction::EMOJI,
         vapidKey: RedmineChat::Vapid.public_key,
         secretHours: (RedmineChat.secret_lifetime / 1.hour).to_i,
         maxSize: Setting.attachment_max_size.to_i.kilobytes,
@@ -74,6 +75,7 @@ module RedmineChat
         membership: chat_conversation_membership_path(id: ':id').sub('%3Aid', ':id'),
         message: chat_message_path(id: ':id').sub('%3Aid', ':id'),
         reveal: chat_message_reveal_path(id: ':id').sub('%3Aid', ':id'),
+        reactions: chat_message_reactions_path(id: ':id').sub('%3Aid', ':id'),
         updates: chat_updates_path,
         users: chat_users_path,
         issues: chat_issues_path,
@@ -84,7 +86,7 @@ module RedmineChat
     end
 
     LABELS = %i[
-      label_chat_show_people label_chat_you label_chat_mentioned_you
+      label_chat_show_people label_chat_you label_chat_mentioned_you label_chat_actions label_chat_react
       label_chat label_chat_new label_chat_search label_chat_no_conversations label_chat_pick_conversation
       label_chat_start label_chat_group_name label_chat_people label_chat_send label_chat_message_placeholder
       label_chat_secret_placeholder label_chat_secret_message label_chat_secret_on label_chat_reveal

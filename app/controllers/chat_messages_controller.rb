@@ -13,10 +13,10 @@ class ChatMessagesController < ChatBaseController
   PAGE = 50
 
   before_action :find_conversation_for_messages, only: [:index, :create]
-  before_action :find_message, only: [:reveal, :destroy]
+  before_action :find_message, only: [:reveal, :destroy, :react]
 
   def index
-    scope = @conversation.messages.includes(:user, :attachments, reveals: :user)
+    scope = @conversation.messages.includes(:user, :attachments, reveals: :user, reactions: :user)
     scope = scope.where('chat_messages.id < ?', params[:before].to_i) if params[:before].present?
     scope = scope.where('chat_messages.id > ?', params[:after].to_i) if params[:after].present?
     messages = scope.order(id: :desc).limit(PAGE + 1).to_a
@@ -45,6 +45,15 @@ class ChatMessagesController < ChatBaseController
     @message.reveals.reset
     RedmineChat::Notifier.message_changed(@message)
     render json: @message.as_json_for(User.current, reveal: true)
+  end
+
+  # Toggles one of the quick reactions on a message
+  def react
+    return render_errors(l(:error_chat_reaction)) unless ChatReaction::EMOJI.include?(params[:emoji]) && !@message.deleted?
+
+    @message.toggle_reaction!(User.current, params[:emoji])
+    RedmineChat::Notifier.message_changed(@message)
+    render json: @message.as_json_for(User.current)
   end
 
   def destroy

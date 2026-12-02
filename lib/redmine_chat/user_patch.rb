@@ -24,6 +24,7 @@ module RedmineChat
     def hand_chat_messages_to_anonymous
       ChatMessage.where(user_id: id).update_all(user_id: User.anonymous.id)
       ChatSecretReveal.where(user_id: id).update_all(user_id: User.anonymous.id)
+      ChatReaction.where(user_id: id).delete_all
     end
   end
 end

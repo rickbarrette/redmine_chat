@@ -32,6 +32,7 @@ RedmineApp::Application.routes.draw do
   post 'chat/conversations/:conversation_id/messages', to: 'chat_messages#create'
   post 'chat/messages/:id/reveal', to: 'chat_messages#reveal', as: :chat_message_reveal
   delete 'chat/messages/:id', to: 'chat_messages#destroy', as: :chat_message
+  post 'chat/messages/:id/reactions', to: 'chat_messages#react', as: :chat_message_reactions
 
   post 'chat/uploads', to: 'chat_uploads#create', as: :chat_uploads
 
