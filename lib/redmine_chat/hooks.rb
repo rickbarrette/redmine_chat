@@ -87,6 +87,7 @@ module RedmineChat
 
     LABELS = %i[
       label_chat_show_people label_chat_you label_chat_mentioned_you label_chat_actions label_chat_react
+      label_chat_reply label_chat_replying_to
       label_chat label_chat_new label_chat_search label_chat_no_conversations label_chat_pick_conversation
       label_chat_start label_chat_group_name label_chat_people label_chat_send label_chat_message_placeholder
       label_chat_secret_placeholder label_chat_secret_message label_chat_secret_on label_chat_reveal

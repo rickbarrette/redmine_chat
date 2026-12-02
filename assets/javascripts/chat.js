@@ -1060,6 +1060,7 @@
         '<div class="chat-mention-list" role="listbox" hidden></div>' +
         '<div class="chat-error" hidden></div>' +
         '<div class="chat-pending" hidden></div>' +
+        '<div class="chat-replying" hidden></div>' +
         '<div class="chat-compose-row">' +
           '<button type="button" class="chat-icon-button chat-attach" title="' + esc(L.attach) + '" aria-label="' + esc(L.attach) + '">📎</button>' +
           (touch ? '<button type="button" class="chat-icon-button chat-camera" title="' + esc(L.takePhoto) + '" aria-label="' + esc(L.takePhoto) + '">📷</button>' : '') +
@@ -1104,6 +1105,8 @@
         return;
       }
       if (!e.target.closest('.chat-action-menu')) self.closeActions();
+      var quote = e.target.closest('.chat-quote');
+      if (quote) return self.showMessage(Number(quote.dataset.quote));
       var reaction = e.target.closest('.chat-reaction');
       if (reaction) return self.react(Number(reaction.dataset.id), reaction.dataset.emoji);
       if (e.target.closest('.chat-older')) self.loadOlder();
@@ -1137,10 +1140,14 @@
     });
     this.input.addEventListener('keydown', function (e) {
       if (self.mentionKey(e)) return;
+      if (e.key === 'Escape' && self.replyTo) { self.setReply(null); return; }
       if (e.key === 'Enter' && !e.shiftKey && !touch && !e.isComposing) {
         e.preventDefault();
         self.send();
       }
+    });
+    this.main.querySelector('.chat-replying').addEventListener('click', function (e) {
+      if (e.target.closest('.chat-reply-cancel')) self.setReply(null);
     });
     // mousedown, not click, so the message box keeps focus and its caret
     this.main.querySelector('.chat-mention-list').addEventListener('mousedown', function (e) {
@@ -1341,7 +1348,7 @@
         (mine || grouped ? '' : avatar(m.user_id, m.user_name)) +
         '<div class="chat-bubble-wrap">' +
         (mine || grouped || (c && c.kind === 'direct') ? '' : '<div class="chat-author">' + esc(m.user_name) + '</div>') +
-        '<div class="chat-bubble' + (m.secret ? ' chat-secret-bubble' : '') + '">' + messageBody(m) +
+        '<div class="chat-bubble' + (m.secret ? ' chat-secret-bubble' : '') + '">' + quoteHtml(m) + messageBody(m) +
         '<time title="' + esc(date.toLocaleString()) + '">' + esc(timeOf(m.created_at)) + '</time></div>' +
         reactionsHtml(m) +
         (!m.deleted ? '<button type="button" class="chat-actions" data-id="' + m.id + '" title="' + esc(L.actions) + '" aria-label="' + esc(L.actions) + '" aria-haspopup="true">⋯</button>' : '') +
@@ -1386,6 +1393,13 @@
     return html;
   }
 
+  function quoteHtml(m) {
+    var q = m.reply_to;
+    if (!q) return '';
+    return '<button type="button" class="chat-quote" data-quote="' + q.id + '"><strong>' + esc(q.user_name) + '</strong>' +
+      '<span>' + esc(q.preview) + '</span></button>';
+  }
+
   // Reactions under a bubble: each emoji with how many, who (on hover), and mine marked; tap one to toggle it
   function reactionsHtml(m) {
     if (!m.reactions || !m.reactions.length) return '';
@@ -1400,6 +1414,7 @@
   // The ⋯ menu on a message: reactions, then what this person can do with it
   ChatView.prototype.messageActions = function (m) {
     var items = [];
+    if (m.kind === 'text') items.push(['reply', L.reply]);
     if (m.user_id === ME && m.kind === 'text') items.push(['delete', L['delete']]);
     return items;
   };
@@ -1440,6 +1455,29 @@
 
   ChatView.prototype.messageAction = function (action, m) {
     if (action === 'delete') return this.remove(m.id);
+    if (action === 'reply') return this.setReply(m);
+  };
+
+  // The message being answered, shown above the message box with ✕ to stop replying
+  ChatView.prototype.setReply = function (m) {
+    this.replyTo = m ? { id: m.id, user_name: m.user_name, preview: previewOf(m) } : null;
+    var bar = this.main.querySelector('.chat-replying');
+    if (!bar) return;
+    bar.hidden = !this.replyTo;
+    bar.innerHTML = this.replyTo ? '<span><strong>' + esc(fmt(L.replyingTo, { name: this.replyTo.user_name })) + '</strong> ' +
+      esc(this.replyTo.preview) + '</span><button type="button" class="chat-reply-cancel" title="' + esc(L.close) + '" aria-label="' + esc(L.close) + '">×</button>' : '';
+    if (this.replyTo) this.input.focus();
+  };
+
+  // Scrolls to a message and flashes it (a reply's quote), if it's loaded
+  ChatView.prototype.showMessage = function (id) {
+    var node = this.messagesBox.querySelector('.chat-message[data-id="' + id + '"]');
+    if (!node) return false;
+    node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    node.classList.remove('chat-flash');
+    void node.offsetWidth;
+    node.classList.add('chat-flash');
+    return true;
   };
 
   ChatView.prototype.react = function (messageId, emoji) {
@@ -1547,12 +1585,14 @@
         });
       }, Promise.resolve()).then(function () { return tokens; });
     }).then(function (tokens) {
-      return api('POST', path(U.messages, id), { body: body, secret: self.secret, tokens: tokens });
+      return api('POST', path(U.messages, id), { body: body, secret: self.secret, tokens: tokens,
+                                                 reply_to_id: self.replyTo ? self.replyTo.id : null });
     }).then(function (message) {
       if (self.current === id) {
         self.input.value = '';
         self.files = [];
         self.secret = false;
+        self.setReply(null);
         self.renderPending();
         self.renderSecret();
         self.autosize();

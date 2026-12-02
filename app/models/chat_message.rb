@@ -19,6 +19,7 @@ class ChatMessage < ApplicationRecord
 
   belongs_to :conversation, class_name: 'ChatConversation', inverse_of: :messages
   belongs_to :user
+  belongs_to :reply_to, class_name: 'ChatMessage', optional: true
   has_many :attachments, as: :container, dependent: :destroy
   has_many :reveals, class_name: 'ChatSecretReveal', foreign_key: :message_id, inverse_of: :message,
                      dependent: :delete_all
@@ -27,6 +28,7 @@ class ChatMessage < ApplicationRecord
 
   validates :kind, inclusion: { in: KINDS }
   validate :has_text_or_files
+  validate :reply_in_same_chat
 
   before_create :set_expiry
   after_create_commit :notify
@@ -191,6 +193,7 @@ class ChatMessage < ApplicationRecord
     json[:attachment_count] = attachments.size if secret? && !open
     json[:attachments] = open ? attachments.map { |a| attachment_json(a) } : []
     json[:reactions] = deleted? ? [] : reactions_json
+    json[:reply_to] = reply_json if reply_to && !deleted?
     json
   end
 
@@ -211,6 +214,20 @@ class ChatMessage < ApplicationRecord
 
   def members_by_login
     @members_by_login ||= conversation ? conversation.memberships.includes(:user).filter_map(&:user).index_by { |u| u.login.downcase } : {}
+  end
+
+  # What the reply quotes: who and a line of it, never a secret's text
+  def reply_json
+    quoted = reply_to
+    text = if quoted.deleted? then l(:label_chat_deleted)
+           elsif quoted.kind == 'system' then quoted.body.to_s.truncate(120)
+           else quoted.preview
+           end
+    { id: quoted.id, user_id: quoted.user_id, user_name: quoted.user&.name.to_s, preview: text }
+  end
+
+  def reply_in_same_chat
+    errors.add(:base, l(:error_chat_reply)) if reply_to && reply_to.conversation_id != conversation_id
   end
 
   def has_text_or_files

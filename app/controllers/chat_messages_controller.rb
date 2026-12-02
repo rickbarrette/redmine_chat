@@ -16,7 +16,7 @@ class ChatMessagesController < ChatBaseController
   before_action :find_message, only: [:reveal, :destroy, :react]
 
   def index
-    scope = @conversation.messages.includes(:user, :attachments, reveals: :user, reactions: :user)
+    scope = @conversation.messages.includes(:user, :attachments, reveals: :user, reactions: :user, reply_to: [:user, :attachments])
     scope = scope.where('chat_messages.id < ?', params[:before].to_i) if params[:before].present?
     scope = scope.where('chat_messages.id > ?', params[:after].to_i) if params[:after].present?
     messages = scope.order(id: :desc).limit(PAGE + 1).to_a
@@ -29,6 +29,7 @@ class ChatMessagesController < ChatBaseController
                                          secret: ActiveModel::Type::Boolean.new.cast(params[:secret]) || false)
     message.body = params[:body].to_s.strip
     message.attach_tokens(params[:tokens], User.current)
+    message.reply_to = @conversation.messages.find_by(id: params[:reply_to_id]) if params[:reply_to_id].present?
     return render_errors(message.errors.full_messages) unless message.save
 
     @conversation.membership_for(User.current).mark_read!(message.id)
