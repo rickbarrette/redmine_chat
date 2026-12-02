@@ -277,6 +277,7 @@
     conversation.last_message = message;
     conversation.last_message_at = message.created_at;
     var typing = state.typing[message.conversation_id];
+    var wasTyping = typing && typing[message.user_id];
     if (typing) delete typing[message.user_id];
 
     if (message.user_id !== ME && message.kind === 'text') {
@@ -293,6 +294,8 @@
     }
     if (message.kind === 'system') loadConversation(conversation.id).catch(function () {});
     emit('message', message);
+    // Their dots go as soon as their message arrives
+    if (wasTyping) emit('typing', message.conversation_id);
   }
 
   function changeMessage(message) {
@@ -962,7 +965,7 @@
   };
 
   ChatView.prototype.update = function (event, detail) {
-    if (event === 'conversations' || event === 'conversation' || event === 'message' || event === 'read') {
+    if (event === 'conversations' || event === 'conversation' || event === 'message' || event === 'read' || event === 'typing') {
       this.renderList();
     }
     if (this.screen !== 'thread' || !this.current) return;
@@ -992,7 +995,8 @@
         '<span class="chat-item-text"><span class="chat-item-top"><strong>' + esc(c.title) + '</strong>' +
         '<time>' + esc(shortWhen(c.last_message_at)) + '</time></span>' +
         '<span class="chat-item-bottom"><span class="chat-item-preview">' +
-        esc(c.last_message ? (c.kind !== 'direct' && c.last_message.kind === 'text' ? c.last_message.user_name + ': ' : '') + previewOf(c.last_message) : '') +
+        (typingNames(c.id).length ? DOTS + '<span class="chat-visually-hidden">' + esc(typingNames(c.id).length === 1 ? fmt(L.typing, { name: typingNames(c.id)[0] }) : L.typingMany) + '</span>' :
+          esc(c.last_message ? (c.kind !== 'direct' && c.last_message.kind === 'text' ? c.last_message.user_name + ': ' : '') + previewOf(c.last_message) : '')) +
         '</span>' + (c.muted ? '<span class="chat-muted" title="' + esc(L.unmute) + '">🔕</span>' : '') +
         (c.unread && c.mentioned ? '<span class="chat-mentioned" title="' + esc(fmt(L.mentionedYou, { name: '' }).trim()) + '">@</span>' : '') +
         (c.unread ? '<span class="chat-unread">' + c.unread + '</span>' : '') + '</span></span></button>';
@@ -1399,11 +1403,19 @@
     box.textContent = c.kind === 'direct' ? L.seen : fmt(L.seenBy, { names: readers.map(function (m) { return m.name; }).join(', ') });
   };
 
+  // Three bouncing dots in a bubble, like a phone, with who's typing beside it
+  var DOTS = '<span class="chat-dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+
   ChatView.prototype.renderTyping = function () {
     var box = this.main.querySelector('.chat-typing');
     if (!box) return;
     var names = typingNames(this.current);
-    box.textContent = names.length === 0 ? '' : names.length === 1 ? fmt(L.typing, { name: names[0] }) : L.typingMany;
+    if (!names.length) {
+      box.innerHTML = '';
+      return;
+    }
+    var text = names.length === 1 ? fmt(L.typing, { name: names[0] }) : L.typingMany;
+    box.innerHTML = '<span class="chat-typing-bubble">' + DOTS + '</span><span class="chat-typing-text">' + esc(text) + '</span>';
   };
 
   ChatView.prototype.renderSecret = function () {
