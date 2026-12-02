@@ -452,3 +452,7 @@ a.chat-issue-closed { text-decoration: line-through; }
 .chat-dialog-status { margin: 0; color: var(--oc-red-7, #f03e3e); font-size: 13px; }
 .chat-error.chat-notice { color: var(--oc-green-8, #2f9e44); }
 .chat-error.chat-notice a { color: inherit; font-weight: 600; }
+
+/* Where unread messages start */
+.chat-new-divider { display: flex; align-items: center; gap: 8px; margin: 10px 0; color: var(--oc-red-6, #fa5252); font-size: 12px; font-weight: 600; }
+.chat-new-divider::before, .chat-new-divider::after { content: ''; flex: 1; border-top: 1px solid var(--oc-red-4, #ff8787); }

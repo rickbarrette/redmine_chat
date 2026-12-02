@@ -1014,6 +1014,13 @@
     if (changed) {
       this.files = [];
       this.secret = false;
+      this.replyTo = null;
+      // Where this person had read up to before opening it: the "New messages" line goes after that, and the
+      // chat opens there instead of at the bottom
+      var c = state.conversations[id];
+      var me = c.members.find(function (m) { return m.id === ME; });
+      this.unreadFrom = c.unread && me ? me.last_read_message_id : null;
+      this.jumpToNew = this.unreadFrom !== null;
       this.renderThread();
     }
     if (this.mode === 'page' && !fromHistory) {
@@ -1331,10 +1338,17 @@
     var fromBottom = box.scrollHeight - box.scrollTop;
     var html = t.more && t.loaded ? '<button type="button" class="chat-older">' + esc(L.loadOlder) + '</button>' : '';
     var previous = null;
+    var unreadFrom = this.unreadFrom;
+    var divided = false;
     t.messages.forEach(function (m) {
       var date = new Date(m.created_at);
       if (!previous || !sameDay(new Date(previous.created_at), date)) {
         html += '<div class="chat-day"><span>' + esc(dayLabel(date)) + '</span></div>';
+        previous = null;
+      }
+      if (unreadFrom !== null && !divided && m.id > unreadFrom && m.user_id !== ME) {
+        html += '<div class="chat-new-divider"><span>' + esc(L.newMessages) + '</span></div>';
+        divided = true;
         previous = null;
       }
       if (m.kind === 'system') {
@@ -1368,8 +1382,17 @@
         setTimeout(function () { img.src = img.src.split('?')[0] + '?retry=1'; }, 1500);
       });
     });
-    if (stick) box.scrollTop = box.scrollHeight;
-    else box.scrollTop = box.scrollHeight - fromBottom;
+    var divider = this.jumpToNew && t.loaded && box.querySelector('.chat-new-divider');
+    if (divider) {
+      this.jumpToNew = false;
+      stick = false;
+      box.scrollTop = Math.max(0, divider.offsetTop - box.offsetTop - 12);
+    } else if (stick) {
+      box.scrollTop = box.scrollHeight;
+    } else {
+      box.scrollTop = box.scrollHeight - fromBottom;
+    }
+    if (t.loaded) this.jumpToNew = false;
     this.readIfLooking();
   };
 
