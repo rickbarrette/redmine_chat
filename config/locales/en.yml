@@ -48,6 +48,11 @@ en:
   label_chat_reply_to: Reply
   label_chat_new_messages: New messages
   label_chat_edit: Edit
+  label_chat_record_voice: Record a voice message
+  label_chat_recording: Recording
+  label_chat_voice_message: Voice message
+  label_chat_cancel: Cancel
+  error_chat_mic_blocked: "The microphone isn't available. Allow it for this site in the browser's settings."
   label_chat_editing: Editing your message
   label_chat_edited: edited
   error_chat_edit_window: "Messages can only be edited for 15 minutes after they're sent."

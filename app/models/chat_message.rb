@@ -156,7 +156,13 @@ class ChatMessage < ApplicationRecord
     return "\u{1F512} #{l(:label_chat_secret_message)}" if secret?
 
     text = text? ? RedmineChat::Markdown.to_text(body, mentions: members_by_login) : body.to_s.squish
-    text = "\u{1F4CE} #{attachments.map(&:filename).join(', ')}" if text.blank? && attachments.any?
+    if text.blank? && attachments.any?
+      text = if attachments.all? { |a| a.content_type.to_s.start_with?('audio/') }
+               "\u{1F3A4} #{l(:label_chat_voice_message)}"
+             else
+               "\u{1F4CE} #{attachments.map(&:filename).join(', ')}"
+             end
+    end
     text.truncate(120)
   end
 

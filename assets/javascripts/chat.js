@@ -162,7 +162,9 @@
     if (message.secret) return '🔒 ' + L.secretMessage;
     if (message.preview) return message.preview;
     if (message.body) return message.body;
-    var files = (message.attachments || []).map(function (a) { return a.filename; });
+    var list = message.attachments || [];
+    if (list.length && list.every(function (a) { return /^audio\//.test(a.content_type || ''); })) return '🎤 ' + L.voiceMessage;
+    var files = list.map(function (a) { return a.filename; });
     return files.length ? '📎 ' + files.join(', ') : '';
   }
 
@@ -1069,10 +1071,12 @@
         '<div class="chat-error" hidden></div>' +
         '<div class="chat-pending" hidden></div>' +
         '<div class="chat-replying" hidden></div>' +
+        '<div class="chat-recording" hidden></div>' +
         '<div class="chat-compose-row">' +
           '<button type="button" class="chat-icon-button chat-attach" title="' + esc(L.attach) + '" aria-label="' + esc(L.attach) + '">📎</button>' +
           (touch ? '<button type="button" class="chat-icon-button chat-camera" title="' + esc(L.takePhoto) + '" aria-label="' + esc(L.takePhoto) + '">📷</button>' : '') +
           '<button type="button" class="chat-icon-button chat-secret" aria-pressed="false" title="' + esc(L.secretOn) + '" aria-label="' + esc(L.secretOn) + '">🔒</button>' +
+          (canRecord() ? '<button type="button" class="chat-icon-button chat-mic" title="' + esc(L.recordVoice) + '" aria-label="' + esc(L.recordVoice) + '">🎤</button>' : '') +
           '<textarea rows="1" class="chat-input" placeholder="' + esc(L.messagePlaceholder) + '" aria-label="' + esc(L.messagePlaceholder) + '"></textarea>' +
           '<button type="submit" class="chat-send">' + esc(L.send) + '</button>' +
         '</div>' +
@@ -1121,6 +1125,12 @@
     });
 
     this.main.querySelector('.chat-attach').addEventListener('click', function () { self.main.querySelector('.chat-file').click(); });
+    var mic = this.main.querySelector('.chat-mic');
+    if (mic) mic.addEventListener('click', function () { self.startRecording(); });
+    this.main.querySelector('.chat-recording').addEventListener('click', function (e) {
+      if (e.target.closest('.chat-record-send')) self.stopRecording(true);
+      else if (e.target.closest('.chat-record-cancel')) self.stopRecording(false);
+    });
     var camera = this.main.querySelector('.chat-camera');
     if (camera) camera.addEventListener('click', function () { self.main.querySelector('.chat-photo').click(); });
     this.main.querySelectorAll('.chat-file, .chat-photo').forEach(function (input) {
@@ -1383,6 +1393,18 @@
         setTimeout(function () { img.src = img.src.split('?')[0] + '?retry=1'; }, 1500);
       });
     });
+    // Browsers record WebM without a length, so the player can't show one: seeking to the end once makes the
+    // browser work it out
+    box.querySelectorAll('.chat-audio audio').forEach(function (a) {
+      a.addEventListener('loadedmetadata', function () {
+        if (a.duration !== Infinity) return;
+        a.addEventListener('timeupdate', function back() {
+          a.removeEventListener('timeupdate', back);
+          a.currentTime = 0;
+        });
+        a.currentTime = 1e101;
+      });
+    });
     var divider = this.jumpToNew && t.loaded && box.querySelector('.chat-new-divider');
     if (divider) {
       this.jumpToNew = false;
@@ -1486,6 +1508,69 @@
     if (action === 'reply') return this.setReply(m);
     if (action === 'edit') return this.setEditing(m);
     if (action === 'issue') return this.sendToIssue(m);
+  };
+
+  // ---- Voice messages: tap 🎤 to record, ✓ sends it as an audio file, ✕ throws it away
+
+  var VOICE_MAX_SECONDS = 120;
+
+  function canRecord() {
+    return !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  }
+
+  // Chrome and Firefox record WebM/Opus; Safari records MP4/AAC
+  function voiceFormat() {
+    var formats = [['audio/webm;codecs=opus', 'webm'], ['audio/webm', 'webm'], ['audio/mp4', 'm4a'], ['audio/ogg;codecs=opus', 'ogg']];
+    for (var i = 0; i < formats.length; i++) {
+      if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(formats[i][0])) return { mime: formats[i][0], ext: formats[i][1] };
+    }
+    return { mime: '', ext: 'webm' };
+  }
+
+  ChatView.prototype.startRecording = function () {
+    if (this.recorder) return;
+    if (this.editing) this.setEditing(null);
+    var self = this;
+    var bar = this.main.querySelector('.chat-recording');
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      var format = voiceFormat();
+      var recorder = new MediaRecorder(stream, format.mime ? { mimeType: format.mime } : undefined);
+      var chunks = [];
+      var started = Date.now();
+      self.recorder = recorder;
+      recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+      recorder.onstop = function () {
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        clearInterval(self.recordTimer);
+        bar.hidden = true;
+        self.recorder = null;
+        if (!recorder.keep || !chunks.length) return;
+        var type = (recorder.mimeType || format.mime || 'audio/webm').split(';')[0];
+        var ext = type === 'audio/mp4' ? 'm4a' : (type.split('/')[1] || format.ext);
+        var stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
+        self.files.push(new File(chunks, 'voice-' + stamp + '.' + ext, { type: type }));
+        self.renderPending();
+        self.send();
+      };
+      var tick = function () {
+        var seconds = Math.floor((Date.now() - started) / 1000);
+        bar.querySelector('.chat-record-time').textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+        if (seconds >= VOICE_MAX_SECONDS) self.stopRecording(true);
+      };
+      bar.innerHTML = '<span class="chat-record-dot" aria-hidden="true"></span><span>' + esc(L.recording) + '</span> ' +
+        '<span class="chat-record-time">0:00</span>' +
+        '<button type="button" class="chat-record-cancel" title="' + esc(L.cancel) + '" aria-label="' + esc(L.cancel) + '">×</button>' +
+        '<button type="button" class="chat-record-send" title="' + esc(L.send) + '" aria-label="' + esc(L.send) + '">✓</button>';
+      bar.hidden = false;
+      recorder.start(1000);
+      self.recordTimer = setInterval(tick, 250);
+    }).catch(function () { self.showError(L.micBlocked); });
+  };
+
+  ChatView.prototype.stopRecording = function (keep) {
+    if (!this.recorder) return;
+    this.recorder.keep = keep;
+    if (this.recorder.state !== 'inactive') this.recorder.stop();
   };
 
   // Send to issue: find an issue by number or subject, then the message becomes a note on it
@@ -1612,6 +1697,9 @@
   function attachmentsHtml(list) {
     if (!list.length) return '';
     return '<div class="chat-files">' + list.map(function (a) {
+      if (/^audio\//.test(a.content_type || '') || /^voice-.*\.(webm|m4a|ogg)$/i.test(a.filename)) {
+        return '<div class="chat-audio"><audio controls preload="metadata" src="' + esc(a.url) + '"></audio></div>';
+      }
       if (a.thumbnail_url) {
         return '<a class="chat-photo-link" href="' + esc(a.url) + '" target="_blank" rel="noopener">' +
           '<img src="' + esc(a.thumbnail_url) + '" alt="' + esc(a.filename) + '" loading="lazy"></a>';

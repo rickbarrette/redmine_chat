@@ -86,4 +86,16 @@ class ChatMessageTest < ActiveSupport::TestCase
     assert json[:deleted]
     assert_nil json[:body]
   end
+
+  def test_a_voice_message_previews_as_one
+    file = Tempfile.new(['voice', '.webm'])
+    file.write('pretend audio')
+    file.rewind
+    attachment = Attachment.create!(file: Rack::Test::UploadedFile.new(file.path, 'audio/webm'), author: jsmith)
+    message = direct_chat.messages.new(user: jsmith, kind: 'text')
+    message.body = ''
+    message.attach_tokens([attachment.token], jsmith)
+    message.save!
+    assert_equal "\u{1F3A4} Voice message", message.preview
+  end
 end
