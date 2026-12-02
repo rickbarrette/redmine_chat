@@ -81,6 +81,7 @@ module RedmineChat
         updates: chat_updates_path,
         users: chat_users_path,
         issues: chat_issues_path,
+        search: chat_search_path,
         issue: issue_path(id: ':id').sub('%3Aid', ':id'),
         uploads: chat_uploads_path,
         push: chat_push_subscriptions_path
@@ -92,7 +93,8 @@ module RedmineChat
       label_chat_reply_to label_chat_replying_to label_chat_send_to_issue label_chat_find_issue label_chat_sent_to_issue
       label_chat_no_issues label_chat_no_notes label_chat_new_messages
       label_chat_edit label_chat_editing label_chat_edited label_chat_record_voice label_chat_recording label_chat_cancel
-      error_chat_mic_blocked label_chat_voice_message label_chat_online
+      error_chat_mic_blocked label_chat_voice_message label_chat_online label_chat_search_messages label_chat_search_none
+      label_chat_search_more label_chat_searching
       label_chat label_chat_new label_chat_search label_chat_no_conversations label_chat_pick_conversation
       label_chat_start label_chat_group_name label_chat_people label_chat_send label_chat_message_placeholder
       label_chat_secret_placeholder label_chat_secret_message label_chat_secret_on label_chat_reveal

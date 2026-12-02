@@ -944,6 +944,7 @@
         '</header>' +
         '<input type="search" class="chat-search" placeholder="' + esc(L.search) + '" aria-label="' + esc(L.search) + '">' +
         '<div class="chat-list" role="list"></div>' +
+        '<div class="chat-search-results" hidden></div>' +
         '<footer class="chat-side-foot">' +
           '<button type="button" class="chat-enable-notifications" hidden>' + esc(L.notificationsEnable) + '</button>' +
           '<em class="chat-notifications-state" hidden></em>' +
@@ -960,12 +961,58 @@
     this.root.querySelector('.chat-search').addEventListener('input', function (e) {
       self.search = e.target.value.trim().toLowerCase();
       self.renderList();
+      clearTimeout(self.searchTimer);
+      self.searchTimer = setTimeout(function () { self.searchMessages(e.target.value.trim()); }, 300);
+    });
+    this.root.querySelector('.chat-search-results').addEventListener('click', function (e) {
+      var hit = e.target.closest('[data-message]');
+      if (hit) self.jumpTo(Number(hit.dataset.conversation), Number(hit.dataset.message));
     });
     this.list.addEventListener('click', function (e) {
       var item = e.target.closest('[data-id]');
       if (item) self.open(Number(item.dataset.id));
     });
     this.renderList();
+  };
+
+  // Message text search under the chat list (the server decrypts and matches recent messages)
+  ChatView.prototype.searchMessages = function (q) {
+    var box = this.root.querySelector('.chat-search-results');
+    if (!box) return;
+    if (q.length < 2) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    box.innerHTML = '<h3>' + esc(L.searchMessages) + '</h3><p class="chat-empty">' + esc(L.searching) + '</p>';
+    api('GET', U.search + '?q=' + encodeURIComponent(q)).then(function (data) {
+      if (box.hidden) return;
+      var hits = data.results.map(function (r) {
+        var before = r.snippet.slice(0, r.match_at);
+        var match = r.snippet.slice(r.match_at, r.match_at + r.match_length);
+        var after = r.snippet.slice(r.match_at + r.match_length);
+        return '<button type="button" class="chat-search-hit" data-conversation="' + r.conversation_id + '" data-message="' + r.id + '">' +
+          '<span class="chat-item-top"><strong>' + esc(r.title) + '</strong><time>' + esc(shortWhen(r.created_at)) + '</time></span>' +
+          '<span class="chat-search-snippet">' + esc(r.user_name) + ': ' + esc(before) + '<mark>' + esc(match) + '</mark>' + esc(after) + '</span></button>';
+      }).join('');
+      box.innerHTML = '<h3>' + esc(L.searchMessages) + '</h3>' + (hits || '<p class="chat-empty">' + esc(L.searchNone) + '</p>') +
+        (data.complete ? '' : '<p class="chat-empty">' + esc(L.searchMore) + '</p>');
+    }).catch(function () { box.hidden = true; });
+  };
+
+  // Opens a chat at a message: older pages load until it's there, then it's scrolled to and flashed
+  ChatView.prototype.jumpTo = function (conversationId, messageId) {
+    this.pendingJump = { id: messageId, pages: 0 };
+    if (this.current === conversationId && this.screen === 'thread') this.renderMessages();
+    else this.open(conversationId);
+  };
+
+  ChatView.prototype.followJump = function () {
+    var jump = this.pendingJump;
+    var t = thread(this.current);
+    if (!jump || !t.loaded) return;
+    this.jumpToNew = false;
+    if (this.showMessage(jump.id)) { this.pendingJump = null; return; }
+    if (!t.more || jump.pages >= 40) { this.pendingJump = null; return; }
+    jump.pages += 1;
+    this.loadOlder();
   };
 
   ChatView.prototype.showing = function (id) {
@@ -1431,6 +1478,7 @@
       box.scrollTop = box.scrollHeight - fromBottom;
     }
     if (t.loaded) this.jumpToNew = false;
+    if (this.pendingJump) this.followJump();
     this.readIfLooking();
   };
 

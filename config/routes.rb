@@ -17,6 +17,7 @@ RedmineApp::Application.routes.draw do
   get 'chat/updates', to: 'chat#updates', as: :chat_updates
   get 'chat/users', to: 'chat#users', as: :chat_users
   get 'chat/issues', to: 'chat#issues', as: :chat_issues
+  get 'chat/search', to: 'chat#search', as: :chat_search
   post 'chat/issues/:issue_id/discuss', to: 'chat#discuss', as: :chat_discuss_issue
 
   get 'chat/conversations', to: 'chat_conversations#index', as: :chat_conversations

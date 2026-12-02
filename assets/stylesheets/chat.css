@@ -477,3 +477,14 @@ a.chat-issue-closed { text-decoration: line-through; }
 }
 .chat-online-text { color: var(--oc-green-7, #37b24d); }
 .chat-online-text::before { content: '● '; }
+
+/* Message search */
+.chat-search-results { flex: 1 1 auto; border-top: 1px solid var(--chat-line); overflow-y: auto; }
+.chat-side:has(.chat-search-results:not([hidden])) .chat-list { flex: 0 1 auto; max-height: 45%; }
+.chat-list:empty + .chat-search-results, .chat-list:has(> .chat-empty) + .chat-search-results { border-top: 0; }
+.chat-search-results h3 { margin: 8px 12px 4px; font-size: 12px; text-transform: uppercase; color: var(--chat-muted); }
+.chat-app .chat-search-hit { display: block; width: 100%; padding: 6px 12px; border: 0; background: none; color: inherit; text-align: left; }
+.chat-app .chat-search-hit:hover { background: var(--chat-theirs); }
+.chat-search-snippet { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--chat-muted); font-size: 13px; }
+.chat-search-snippet mark { background: var(--oc-yellow-2, #ffec99); color: inherit; padding: 0 1px; border-radius: 2px; }
+.chat-empty:empty { display: none; }

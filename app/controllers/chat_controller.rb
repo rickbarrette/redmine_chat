@@ -16,6 +16,32 @@ class ChatController < ChatBaseController
   end
 
   # Messages since the last one seen, for a page whose live connection is down
+  # Message text matching q in this person's chats. Text is encrypted, so recent messages are decrypted and
+  # matched here: up to SEARCH_SCAN of them, newest first, never secret ones.
+  SEARCH_SCAN = 5000
+  SEARCH_RESULTS = 30
+
+  def search
+    query = params[:q].to_s.strip.downcase
+    return render json: { results: [], complete: true } if query.length < 2
+
+    conversations = ChatConversation.visible_to(User.current).includes(memberships: :user).index_by(&:id)
+    scope = ChatMessage.where(conversation_id: conversations.keys).live.where(kind: 'text', secret: false)
+                       .where.not(body_ciphertext: nil).includes(:user).order(id: :desc)
+    results = []
+    scanned = 0
+    scope.limit(SEARCH_SCAN).each do |message|
+      scanned += 1
+      text = message.body.to_s
+      at = text.downcase.index(query)
+      next unless at
+
+      results << search_result(message, conversations[message.conversation_id], text, at, query.length)
+      break if results.size >= SEARCH_RESULTS
+    end
+    render json: { results: results, complete: scanned < SEARCH_SCAN }
+  end
+
   def updates
     after = params[:after].to_i
     messages = ChatMessage.where(conversation_id: ChatConversation.visible_to(User.current).select(:id))
@@ -61,6 +87,16 @@ class ChatController < ChatBaseController
   end
 
   private
+
+  # A line of the message around the match, with where the match is in it
+  def search_result(message, conversation, text, at, length)
+    start = [at - 40, 0].max
+    snippet = text[start, 120].to_s.gsub(/\s+/, ' ')
+    lead = start.positive? ? '…' : ''
+    { id: message.id, conversation_id: message.conversation_id, title: conversation.title_for(User.current),
+      user_name: message.user&.name.to_s, created_at: message.created_at&.iso8601,
+      snippet: lead + snippet, match_at: lead.length + text[start...at].to_s.gsub(/\s+/, ' ').length, match_length: length }
+  end
 
   def find_issues(query)
     scope = Issue.visible.includes(:tracker, :status, :project)
