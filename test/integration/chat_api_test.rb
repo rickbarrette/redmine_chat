@@ -212,4 +212,13 @@ class ChatApiTest < Redmine::IntegrationTest
     get '/chat/conversations', as: :json
     assert_equal [3], response.parsed_body['online']
   end
+
+  def test_my_account_saves_quiet_hours
+    log_user('jsmith', 'jsmith')
+    get '/my/account'
+    assert_select 'input[type=time][name="pref[chat_quiet_from]"]'
+    put '/my/account', params: { user: { firstname: 'John' }, pref: { chat_quiet_from: '18:00', chat_quiet_to: '07:00' } }
+    jsmith.pref.reload
+    assert_equal %w[18:00 07:00], [jsmith.pref.chat_quiet_from, jsmith.pref.chat_quiet_to]
+  end
 end

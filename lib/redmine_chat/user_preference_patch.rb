@@ -13,8 +13,25 @@ module RedmineChat
   module UserPreferencePatch
     def self.included(base)
       base.class_eval do
-        safe_attributes 'chat_email', 'chat_sound'
+        safe_attributes 'chat_email', 'chat_sound', 'chat_quiet_from', 'chat_quiet_to'
       end
+    end
+
+    # Quiet hours (HH:MM, both or neither): see RedmineChat::QuietHours
+    def chat_quiet_from
+      self[:chat_quiet_from].to_s
+    end
+
+    def chat_quiet_from=(value)
+      self[:chat_quiet_from] = value.to_s.match?(RedmineChat::QuietHours::FORMAT) ? value.to_s : ''
+    end
+
+    def chat_quiet_to
+      self[:chat_quiet_to].to_s
+    end
+
+    def chat_quiet_to=(value)
+      self[:chat_quiet_to] = value.to_s.match?(RedmineChat::QuietHours::FORMAT) ? value.to_s : ''
     end
 
     # When unread messages are emailed: no_push (only with no phone or browser getting notifications), always, never

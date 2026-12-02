@@ -52,6 +52,10 @@ en:
   label_chat_recording: Recording
   label_chat_voice_message: Voice message
   label_chat_online: Online
+  field_chat_quiet_hours: Quiet hours
+  label_chat_quiet_to: to
+  label_chat_quiet_until: Quiet hours end
+  text_chat_quiet_hours: "No push notifications then, and missed-message emails wait until they end. In your time zone; leave empty for none."
   label_chat_cancel: Cancel
   error_chat_mic_blocked: "The microphone isn't available. Allow it for this site in the browser's settings."
   label_chat_editing: Editing your message

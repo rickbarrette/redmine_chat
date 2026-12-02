@@ -17,6 +17,7 @@ class ChatPushJob < ApplicationJob
 
     membership = message.conversation.membership_for(user)
     return if membership.nil? || !membership.alerts_for?(message) || membership.last_read_message_id >= message.id
+    return if RedmineChat::QuietHours.quiet?(user)
 
     payload = RedmineChat::Notifier.push_payload(message, user).to_json
     user.chat_push_subscriptions.each { |subscription| RedmineChat::Push.deliver(subscription, payload) }

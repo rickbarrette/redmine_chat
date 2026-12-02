@@ -14,6 +14,7 @@ Direct messages and group chats inside Redmine, with push notifications on phone
 * **New messages line.** Opening a chat with unread messages starts at a "New messages" line above the first one, instead of the bottom.
 * **Editing.** For 15 minutes after sending, Edit in a message's ⋯ menu puts its words back in the message box, and saving marks it "edited". Edits don't notify anyone again, and secret messages can't be edited.
 * **Replies.** Reply from a message's ⋯ menu: the answer shows the original quoted above it (never a secret's text), and tapping the quote jumps to it.
+* **Quiet hours.** Each person can set quiet hours in My account (in their time zone, e.g. 18:00 to 07:00): no push notifications then, and missed-message emails wait until they end. Popups in an open Redmine page still show.
 * **Online dots.** A green dot on someone's avatar (and "Online" in a direct chat) while they have Redmine open in any tab.
 * **Voice messages.** Tap 🎤 to record (up to 2 minutes), ✓ to send or ✕ to throw it away. They're sent as audio files that play in the chat. The browser asks for the microphone the first time.
 * **Send to issue.** A message's ⋯ menu can send it to an issue found by number or subject: its text becomes a note ("From chat, name at time:") and its files are attached. It needs permission to add notes to that issue, and secret messages can't be sent.

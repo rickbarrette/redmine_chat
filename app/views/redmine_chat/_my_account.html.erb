@@ -7,6 +7,13 @@
         <%= pref_fields.select :chat_sound, (RedmineChat::Sounds.any? || user.pref.chat_sound == 'custom' ? RedmineChat::SOUNDS : RedmineChat::SOUNDS - ['custom']).map { |m| [l("label_chat_sound_#{m}"), m] } %>
         <button type="button" class="chat-sound-try"><%= l(:label_chat_sound_try) %></button>
       </p>
+      <p>
+        <label for="pref_chat_quiet_from"><%= l(:field_chat_quiet_hours) %></label>
+        <%= time_field_tag 'pref[chat_quiet_from]', user.pref.chat_quiet_from, id: 'pref_chat_quiet_from', step: 300 %>
+        <%= l(:label_chat_quiet_to) %>
+        <%= time_field_tag 'pref[chat_quiet_to]', user.pref.chat_quiet_to, id: 'pref_chat_quiet_to', step: 300, 'aria-label': l(:label_chat_quiet_until) %>
+        <em class="info"><%= l(:text_chat_quiet_hours) %></em>
+      </p>
     <% end %>
     <p>
       <label><%= l(:label_chat_devices) %></label>

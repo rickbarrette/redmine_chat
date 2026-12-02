@@ -21,6 +21,11 @@ class ChatUnreadMailJob < ApplicationJob
     user = membership.user
     return unless wants_email?(user)
 
+    # During their quiet hours: check again when they end
+    if (quiet_until = RedmineChat::QuietHours.ends_at(user))
+      return self.class.set(wait_until: quiet_until).perform_later(membership_id, message_id)
+    end
+
     messages = membership.conversation.messages.live.where(kind: 'text').where('id > ?', seen)
                          .where.not(user_id: user.id).order(:id).includes(:user, :attachments).last(20)
     return if messages.empty?
