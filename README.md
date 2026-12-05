@@ -65,10 +65,15 @@ To keep the key outside the files folder, set `REDMINE_CHAT_KEY` to 32 random by
 * **What isn't encrypted:** group names, who is in which chat and when, and attachment files and filenames. They use Redmine's normal attachment storage, and the files of secret messages are deleted when the message expires.
 * **Admins can't read other people's chats** in the app. Only members see a chat.
 
+## Staff guide
+
+The Chat pages in `doc/` are shown in the wiki's staff guide when [redmine_qbo](https://github.com/rickbarrette/redmine_qbo) (2026.12.1 or later) is installed: they register through its `:qbo_docs` hook, with the settings figures they mention through `:qbo_doc_values`. Without redmine_qbo, nothing changes.
+
 ## Hooks used
 
 * redmine_pwa `:pwa_service_worker_scripts`: the push notification script.
 * redmine_pwa `:pwa_manifest_shortcuts`: Chat on the app icon's long-press menu.
+* redmine_qbo `:qbo_docs` and `:qbo_doc_values` (optional): the staff guide pages.
 * redmine_pwa's `RedminePwa.shrinkPhoto(file)`: shrinks photos before they upload.
 
 ## Tests

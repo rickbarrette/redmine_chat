@@ -24,6 +24,7 @@ module RedmineChat
 
   def self.setup
     RedmineChat::Hooks
+    RedmineChat::DocsHookListener
     User.include RedmineChat::UserPatch
     UserPreference.include RedmineChat::UserPreferencePatch
     RedmineChat::Cable.configure
