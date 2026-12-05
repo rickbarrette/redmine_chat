@@ -13,7 +13,7 @@ Redmine::Plugin.register :redmine_chat do
   author 'Rick Barrette'
   description 'Direct and group chat inside Redmine: live messages, push notifications on phones, popups on ' \
               'desktops, photos and files, issue links, and secret messages for sensitive information'
-  version '2026.12.2'
+  version '2026.12.3'
   url 'https://github.com/rickbarrette/redmine_chat'
   author_url 'https://barrettefabrication.com'
   requires_redmine version_or_higher: '7.0.0'
