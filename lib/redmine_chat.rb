@@ -69,4 +69,9 @@ module RedmineChat
   def self.pwa?
     Redmine::Plugin.installed?(:redmine_pwa)
   end
+
+  # Push notifications are sent by redmine_pwa; without it, only the open tab notifies (and email)
+  def self.push?
+    pwa?
+  end
 end

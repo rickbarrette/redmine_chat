@@ -27,18 +27,12 @@ class ChatApiTest < Redmine::IntegrationTest
     assert_select '#top-menu a.chat-menu', 0
   end
 
-  def test_signed_out_pages_stop_this_devices_notifications
-    get '/login'
-    assert_includes response.body, 'chat_signout'
-  end
-
   def test_chat_page_and_every_page_load_the_chat
     log_user('jsmith', 'jsmith')
     get '/chat'
     assert_response :success
     assert_select '#chat-page'
     assert_includes response.body, 'window.RedmineChat'
-    assert_includes response.body, '"vapidKey":"'
     get '/projects'
     assert_select '#top-menu a.chat-menu'
   end
@@ -150,19 +144,6 @@ class ChatApiTest < Redmine::IntegrationTest
     assert_select 'form.chat-discuss-form[action="/chat/issues/1/discuss"]'
   end
 
-  def test_devices_register_and_move_to_whoever_signs_in
-    subscription = { endpoint: 'https://push.example/device', keys: { p256dh: 'k', auth: 'a' } }
-    log_user('jsmith', 'jsmith')
-    post '/chat/push_subscriptions', params: { subscription: subscription }, as: :json
-    assert_response :created
-    reset!
-    log_user('dlopper', 'foo')
-    post '/chat/push_subscriptions', params: { subscription: subscription }, as: :json
-    assert_equal [3], ChatPushSubscription.pluck(:user_id)
-    delete '/chat/push_subscriptions', params: { endpoint: subscription[:endpoint] }, as: :json
-    assert_equal 0, ChatPushSubscription.count
-  end
-
   def test_my_account_chat_choices
     log_user('jsmith', 'jsmith')
     get '/my/account'
@@ -192,10 +173,8 @@ class ChatApiTest < Redmine::IntegrationTest
       get '/chat/service-worker-push.js'
       assert_response :success
       assert_includes response.body, 'showNotification'
-      assert_includes response.body, 'pushsubscriptionchange'
+      assert_not_includes response.body, 'pushsubscriptionchange', 'redmine_pwa renews subscriptions'
       assert_match %r{"/assets/plugin_assets/redmine_chat/chat-badge(-\h+)?\.png"}, response.body
-      get '/chat/sw.js'
-      assert_includes response.body, 'importScripts("/chat/service-worker-push.js?v='
     end
   end
 

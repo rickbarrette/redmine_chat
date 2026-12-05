@@ -50,14 +50,6 @@ RedmineApp::Application.routes.draw do
   post 'chat/sounds/:name', to: 'chat_sounds#create', constraints: { name: /send|receive/ }, format: false
   delete 'chat/sounds/:name', to: 'chat_sounds#destroy', constraints: { name: /send|receive/ }, format: false
 
-  # This device (by its push endpoint), or one picked from My account's list
-  post 'chat/push_subscriptions', to: 'chat_push_subscriptions#create', as: :chat_push_subscriptions
-  delete 'chat/push_subscriptions', to: 'chat_push_subscriptions#destroy'
-  # From the service worker when the push service replaced this device's subscription
-  post 'chat/push_subscriptions/renew', to: 'chat_push_subscription_renewals#create', as: :chat_push_subscription_renew
-  delete 'chat/push_subscriptions/:id', to: 'chat_push_subscriptions#remove', as: :chat_push_subscription
-
-  # Push notification handling for the service worker: imported by redmine_pwa's, or registered on its own
+  # Chat's push notification handling, imported by redmine_pwa's service worker
   get 'chat/service-worker-push.js', to: 'chat_service_worker#push', as: :chat_service_worker_push, format: false
-  get 'chat/sw.js', to: 'chat_service_worker#standalone', as: :chat_service_worker, format: false
 end

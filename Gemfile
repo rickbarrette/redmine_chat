@@ -1,2 +1,1 @@
-# Web Push: VAPID and the payload encryption (RFC 8291) every push service requires
-gem 'web-push', '~> 3.0'
+# No gems of its own: push notifications are sent by redmine_pwa (which needs web-push)

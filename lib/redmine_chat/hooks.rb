@@ -10,13 +10,11 @@
 
 module RedmineChat
   class Hooks < Redmine::Hook::ViewListener
-    # Every page, for people who can chat: the chat bubble, popups and the unread count. Signed-out pages stop the
-    # device's notifications, so a shared phone doesn't keep notifying for whoever used it last.
+    # Every page, for people who can chat: the chat bubble, popups and the unread count
     def view_layouts_base_html_head(context = {})
+      RedmineChat::PushHandover.run
       user = User.current
-      unless RedmineChat.allowed?(user)
-        return user.logged? ? '' : javascript_include_tag('chat_signout', plugin: :redmine_chat)
-      end
+      return '' unless RedmineChat.allowed?(user)
 
       RedmineChat::Reminders::Ticker.ensure_running
       controller = context[:controller]
@@ -29,10 +27,10 @@ module RedmineChat
 
     # The issue page: "Discuss" opens the issue's group chat
     render_on :view_issues_show_description_bottom, partial: 'redmine_chat/discuss'
-    # My account: email and sound choices, and the devices that get notifications
+    # My account: email, sound and quiet hours (redmine_pwa lists the devices that get notifications)
     render_on :view_my_account_preferences, partial: 'redmine_chat/my_account'
 
-    # redmine_pwa's service worker shows push notifications with this script
+    # redmine_pwa's service worker shows chat's push notifications with this script
     def pwa_service_worker_scripts(_context = {})
       "#{chat_service_worker_push_path}?v=#{RedmineChat.version}"
     end
@@ -50,12 +48,10 @@ module RedmineChat
         userName: user.name,
         cable: "#{Redmine::Utils.relative_url_root}/chat/cable",
         pwa: RedmineChat.pwa?,
-        serviceWorker: chat_service_worker_path,
         impersonating: controller&.session&.[](:true_user_id).present?,
         sound: user.pref.chat_sound,
         soundUrls: RedmineChat::Sounds.urls(self),
         reactions: ChatReaction::EMOJI,
-        vapidKey: RedmineChat::Vapid.public_key,
         secretHours: (RedmineChat.secret_lifetime / 1.hour).to_i,
         editMinutes: (ChatMessage::EDIT_WINDOW / 1.minute).to_i,
         maxSize: Setting.attachment_max_size.to_i.kilobytes,
@@ -85,7 +81,6 @@ module RedmineChat
         search: chat_search_path,
         issue: issue_path(id: ':id').sub('%3Aid', ':id'),
         uploads: chat_uploads_path,
-        push: chat_push_subscriptions_path,
         reminders: chat_reminders_path,
         reminderAct: chat_reminder_act_path(id: ':id').sub('%3Aid', ':id')
       }

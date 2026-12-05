@@ -16,6 +16,7 @@ module ChatTestHelper
   def setup_chat
     # Chat tables aren't fixtures: start empty (rolled back with each test)
     [ChatReaction, ChatSecretReveal, ChatPushSubscription, ChatReminder, ChatMembership, ChatConversation].each(&:delete_all)
+    PwaPushSubscription.delete_all if RedmineChat.push?
     Attachment.where(container_type: 'ChatMessage').delete_all
     ChatMessage.delete_all
     Role.find(2).add_permission!(:use_chat)
@@ -38,6 +39,11 @@ module ChatTestHelper
 
   def direct_chat
     ChatConversation.direct_between(jsmith, dlopper)
+  end
+
+  # A device getting push notifications (through redmine_pwa)
+  def push_device(user, name = 'a')
+    PwaPushSubscription.register(user, endpoint: "https://push.example/#{name}", p256dh: 'key', auth: 'auth')
   end
 
   def say(conversation, user, text, **attrs)

@@ -2,7 +2,7 @@
 
 ## On your phone or computer
 
-To get notifications when Redmine isn't open, click **Turn on notifications on this device** in the chat list or in **My account**. Do this on each device you use. On an iPhone, Redmine has to be added to the home screen first (iOS 16.4 or later).
+To get notifications when Redmine isn't open, click **Turn on notifications on this device** in the chat list or under **Notifications** in **My account**. The same switch turns on the phone app's other notifications, such as timer warnings. Do this on each device you use. On an iPhone, Redmine has to be added to the home screen first (iOS 16.4 or later).
 
 Tapping a notification opens the chat. The installed app's icon shows how many messages are unread.
 

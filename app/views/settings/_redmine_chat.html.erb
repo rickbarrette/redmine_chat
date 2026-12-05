@@ -24,7 +24,7 @@
 </p>
 <p>
   <label><%= l(:label_chat_live) %></label>
-  <%= l(:text_chat_live, count: ChatPushSubscription.count) %>
+  <%= RedmineChat.push? ? l(:text_chat_live, count: PwaPushSubscription.count) : l(:text_chat_no_push) %>
 </p>
 <% sound_urls = RedmineChat::Sounds.urls(self) %>
 <fieldset class="chat-sound-settings"

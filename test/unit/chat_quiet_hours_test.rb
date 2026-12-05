@@ -56,7 +56,8 @@ class ChatQuietHoursTest < ActiveSupport::TestCase
   def test_no_push_during_quiet_hours
     user = quiet(dlopper, '00:00', '23:59')
     message = say(direct_chat, jsmith, 'late night')
-    user.chat_push_subscriptions.create!(endpoint: 'https://push.example.com/a', endpoint_digest: ChatPushSubscription.digest('https://push.example.com/a'), p256dh: 'k', auth: 'a')
+    skip 'redmine_pwa not installed' unless RedmineChat.push?
+    push_device(user)
     WebPush.expects(:payload_send).never
     ChatPushJob.perform_now(message.id, 3)
   end

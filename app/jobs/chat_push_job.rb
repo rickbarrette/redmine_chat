@@ -8,9 +8,13 @@
 #
 #THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-# Push notifications for a new message to someone's phones and browsers, unless they've read it already
+# Push notifications for a new message to someone's phones and browsers, unless they've read it already. Sent
+# through redmine_pwa; chat's script in its service worker shows them.
 class ChatPushJob < ApplicationJob
   def perform(message_id, user_id)
+    return unless RedmineChat.push?
+
+    RedmineChat::PushHandover.run
     message = ChatMessage.find_by(id: message_id)
     user = User.active.find_by(id: user_id)
     return unless message && user && !message.deleted?
@@ -20,6 +24,6 @@ class ChatPushJob < ApplicationJob
     return if RedmineChat::QuietHours.quiet?(user) && !message.urgent?
 
     payload = RedmineChat::Notifier.push_payload(message, user).to_json
-    user.chat_push_subscriptions.each { |subscription| RedmineChat::Push.deliver(subscription, payload) }
+    RedminePwa::Push.send_to(user, payload)
   end
 end

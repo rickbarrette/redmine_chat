@@ -87,9 +87,6 @@ en:
   label_chat_files: Files
   label_chat_new_message: New message
   label_chat_reply: Reply in chat
-  label_chat_devices: Notifications on
-  label_chat_no_devices: No devices yet
-  label_chat_device_added: "added %{time}"
   label_chat_email_no_push: "Email unread messages, only if no device has notifications on"
   label_chat_email_always: Always email unread messages
   label_chat_email_never: Never email chat messages
@@ -126,6 +123,7 @@ en:
   text_chat_key_missing: "Made the first time someone sends a message, in %{path}."
   text_chat_key_backup: "Messages are encrypted with this key and it isn't in the database: back it up with the files folder. Without it, chat history can't be read."
   text_chat_live: "%{count} phone(s) and browser(s) get push notifications."
+  text_chat_no_push: "No push notifications: they need the redmine_pwa plugin. Open tabs still notify, and unread messages are emailed."
   text_chat_joined: "%{name} joined"
   text_chat_added: "%{name} added %{names}"
   text_chat_left: "%{name} left"

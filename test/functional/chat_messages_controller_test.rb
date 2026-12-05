@@ -27,19 +27,3 @@ class ChatMessagesControllerTest < Redmine::ControllerTest
     assert_not ChatSecretReveal.exists?
   end
 end
-
-class ChatPushSubscriptionsControllerTest < Redmine::ControllerTest
-  include ChatTestHelper
-  fixtures(*CHAT_FIXTURES)
-
-  setup { setup_chat }
-  teardown { teardown_chat }
-
-  def test_admin_device_stays_theirs_while_signed_in_as_someone_else
-    @request.session[:user_id] = 3
-    @request.session[:true_user_id] = 1
-    post :create, params: { subscription: { endpoint: 'https://push.example/x', keys: { p256dh: 'k', auth: 'a' } } }
-    assert_response :no_content
-    assert_equal 0, ChatPushSubscription.count
-  end
-end

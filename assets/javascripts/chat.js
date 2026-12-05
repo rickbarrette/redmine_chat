@@ -783,92 +783,35 @@
 
   // ---------------------------------------------------------------- push notifications
 
-  var registrationPromise = null;
-
-  // The service worker that shows notifications: redmine_pwa's (which imports chat's push script), or chat's own
-  function registration() {
-    if (!('serviceWorker' in navigator)) return Promise.resolve(null);
-    if (!registrationPromise) {
-      registrationPromise = (config.pwa ? navigator.serviceWorker.ready : navigator.serviceWorker.register(config.serviceWorker)
-        .then(function (reg) {
-          var worker = reg.installing || reg.waiting;
-          if (reg.active || !worker) return reg;
-          return new Promise(function (resolve) {
-            worker.addEventListener('statechange', function () { if (worker.state === 'activated') resolve(reg); });
-          });
-        })).catch(function () { return null; });
-    }
-    return registrationPromise;
-  }
-
-  function vapidKey() {
-    var base64 = config.vapidKey.replace(/-/g, '+').replace(/_/g, '/');
-    base64 += '='.repeat((4 - base64.length % 4) % 4);
-    var raw = atob(base64);
-    var bytes = new Uint8Array(raw.length);
-    for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-    return bytes;
-  }
-
-  function pushSupported() {
-    return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  // Push belongs to redmine_pwa (RedminePwa.push, pwa_push.js); chat's own script in its service worker shows the
+  // chat ones. Without redmine_pwa there are no push notifications: the open tab notifies instead (popup()).
+  function pwaPush() {
+    return window.RedminePwa && window.RedminePwa.push;
   }
 
   // on, off, blocked, ios (needs installing first), or unsupported
   function pushStatus() {
-    if (!pushSupported()) return Promise.resolve(ios && !standalone ? 'ios' : 'unsupported');
-    if (Notification.permission === 'denied') return Promise.resolve('blocked');
-    return registration().then(function (reg) {
-      if (!reg) return 'unsupported';
-      return reg.pushManager.getSubscription().then(function (sub) {
-        return sub && Notification.permission === 'granted' ? 'on' : 'off';
-      });
-    }).catch(function () { return 'unsupported'; });
+    return pwaPush() ? pwaPush().status() : Promise.resolve('unsupported');
   }
 
-  function subscribe(reg) {
-    var options = { userVisibleOnly: true, applicationServerKey: vapidKey() };
-    return reg.pushManager.getSubscription().then(function (existing) {
-      if (!existing) return reg.pushManager.subscribe(options);
-      // Made with another server key (keys were reset): start over
-      var key = existing.options && existing.options.applicationServerKey;
-      if (key && btoa(String.fromCharCode.apply(null, new Uint8Array(key))) !== btoa(String.fromCharCode.apply(null, vapidKey()))) {
-        return existing.unsubscribe().then(function () { return reg.pushManager.subscribe(options); });
-      }
-      return existing;
-    }).then(function (sub) {
-      return api('POST', U.push, { subscription: sub.toJSON() }).then(function () { return sub; });
-    });
+  function pushChanged(status) {
+    state.pushOn = status === 'on';
+    emit('push');
+    return status;
   }
 
   // Needs a tap (browsers only ask for permission then)
   function enablePush() {
-    if (!pushSupported()) return pushStatus();
-    return Notification.requestPermission().then(function (permission) {
-      if (permission !== 'granted') return pushStatus();
-      return registration().then(function (reg) { return reg && subscribe(reg); }).then(function () {
-        state.pushOn = true;
-        emit('push');
-        return 'on';
-      });
-    }).catch(function () { return pushStatus(); });
+    return pwaPush() ? pwaPush().enable().then(pushChanged) : pushStatus();
   }
 
-  // Notifications already allowed on this device: make sure it notifies whoever is signed in now
+  // redmine_pwa checks the device on every page; keep up with what it finds
   function checkPush() {
-    if (!pushSupported() || Notification.permission !== 'granted') {
-      return pushStatus().then(function (status) { state.pushOn = status === 'on'; emit('push'); });
-    }
-    return registration().then(function (reg) { return reg && subscribe(reg); }).then(function (sub) {
-      state.pushOn = !!sub;
-      emit('push');
-    }).catch(function () {
-      state.pushOn = false;
-      emit('push');
-    });
+    if (pwaPush() && pwaPush().onChange) pwaPush().onChange(pushChanged);
+    return pushStatus().then(pushChanged);
   }
 
-  // The enable button (chat list, dock, My account) and what it says
+  // The enable button (chat list, dock) and what it says
   function pushControl(container) {
     function render() {
       pushStatus().then(function (status) {
@@ -876,8 +819,8 @@
         var note = container.querySelector('.chat-notifications-state');
         if (button) button.hidden = status !== 'off';
         if (note) {
-          note.textContent = { on: L.notificationsOn, blocked: L.notificationsBlocked, ios: L.notificationsIos }[status] || '';
-          note.hidden = !note.textContent || (status === 'on' && !container.classList.contains('chat-my-account'));
+          note.textContent = { blocked: L.notificationsBlocked, ios: L.notificationsIos }[status] || '';
+          note.hidden = !note.textContent;
         }
       });
     }
@@ -2299,7 +2242,6 @@
       buildDock();
     }
 
-    document.querySelectorAll('.chat-my-account').forEach(pushControl);
     document.querySelectorAll('.chat-sound-try').forEach(function (button) {
       button.addEventListener('click', function () {
         var choice = document.getElementById('pref_chat_sound');
@@ -2333,15 +2275,6 @@
       window.addEventListener(name, noteInput, { passive: true, capture: true });
     });
     setInterval(function () { reportFocus(looking()); }, 30000);
-
-    // A phone app that comes back from the background often isn't reloaded: check its push subscription then too
-    // (the push service may have replaced it), at most once an hour
-    var pushChecked = Date.now();
-    document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState !== 'visible' || Date.now() - pushChecked < 3600000) return;
-      pushChecked = Date.now();
-      checkPush();
-    });
 
     document.addEventListener('click', function (e) {
       var remind = e.target.closest('.chat-remind-issue');

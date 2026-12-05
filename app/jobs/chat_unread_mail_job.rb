@@ -42,7 +42,7 @@ class ChatUnreadMailJob < ApplicationJob
     case user.pref.chat_email
     when 'never' then false
     when 'always' then true
-    else user.chat_push_subscriptions.none?
+    else !RedmineChat.push? || !RedminePwa::Push.subscribed?(user)
     end
   end
 end

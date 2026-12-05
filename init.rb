@@ -23,8 +23,7 @@ Redmine::Plugin.register :redmine_chat do
   # Given through roles, like other global permissions. Admins always have it.
   permission :use_chat, { chat: [:index], chat_conversations: [:index, :show, :create, :update, :read, :mute],
                           chat_messages: [:index, :create, :reveal, :destroy], chat_uploads: [:create],
-                          chat_reminders: [:index, :create, :act],
-                          chat_push_subscriptions: [:create, :destroy] },
+                          chat_reminders: [:index, :create, :act] },
              global: true, require: :loggedin
 
   menu :top_menu, :chat, { controller: 'chat', action: 'index' }, caption: :label_chat, after: :my_page,

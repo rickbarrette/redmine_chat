@@ -20,16 +20,4 @@ class ChatServiceWorkerController < ApplicationController
     response.headers['Cache-Control'] = 'no-cache'
     render template: 'chat_service_worker/push', formats: [:js], content_type: 'text/javascript', layout: false
   end
-
-  # Without redmine_pwa: a service worker of its own, for the chat pages
-  def standalone
-    response.headers['Cache-Control'] = 'no-cache'
-    render js: "importScripts(#{push_script_url.to_json})\n", content_type: 'text/javascript'
-  end
-
-  private
-
-  def push_script_url
-    "#{chat_service_worker_push_path}?v=#{RedmineChat.version}"
-  end
 end

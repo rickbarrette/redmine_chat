@@ -68,6 +68,7 @@ class ChatNotificationsTest < ActiveSupport::TestCase
   end
 
   def test_push_goes_to_each_device_and_forgets_gone_ones
+    skip 'redmine_pwa not installed' unless RedmineChat.push?
     chat = direct_chat
     message = say(chat, jsmith, 'is the truck done?')
     ok = subscribe(dlopper, 'a')
@@ -84,11 +85,13 @@ class ChatNotificationsTest < ActiveSupport::TestCase
     assert_equal jsmith.name, payloads.first['title']
     assert_equal 'is the truck done?', payloads.first['body']
     assert_equal 1, payloads.first['unread']
-    assert ChatPushSubscription.exists?(ok.id)
-    assert_not ChatPushSubscription.exists?(gone.id)
+    assert PwaPushSubscription.exists?(ok.id)
+    assert_not PwaPushSubscription.exists?(gone.id)
+    assert_nil payloads.first['type'], "chat's own payload, shown by chat's service worker script"
   end
 
   def test_push_skipped_once_read_and_hides_secrets
+    skip 'redmine_pwa not installed' unless RedmineChat.push?
     chat = direct_chat
     secret = say(chat, jsmith, 'alarm 9911', secret: true)
     subscribe(dlopper, 'a')
@@ -118,6 +121,7 @@ class ChatNotificationsTest < ActiveSupport::TestCase
   end
 
   def test_no_email_once_read_or_for_people_with_push_unless_they_ask
+    skip 'redmine_pwa not installed' unless RedmineChat.push?
     chat = direct_chat
     message = say(chat, jsmith, 'one')
     membership = chat.membership_for(dlopper)
@@ -146,6 +150,6 @@ class ChatNotificationsTest < ActiveSupport::TestCase
   private
 
   def subscribe(user, name)
-    ChatPushSubscription.register(user, endpoint: "https://push.example/#{name}", p256dh: 'key', auth: 'auth')
+    push_device(user, name)
   end
 end

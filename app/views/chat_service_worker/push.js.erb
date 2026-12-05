@@ -1,9 +1,7 @@
-// Redmine Chat in the service worker: shows push notifications for new messages, keeps the app icon's unread
-// count, opens the conversation when a notification is tapped, and tells the server when the push service gives
-// this device a new subscription.
+// Redmine Chat in redmine_pwa's service worker: shows push notifications for new messages, keeps the app icon's
+// unread count, and opens the conversation when a notification is tapped. (redmine_pwa keeps the subscription.)
 (() => {
   const CHAT = <%= raw chat_path.to_json %>
-  const RENEW = <%= raw chat_push_subscription_renew_path.to_json %>
   // Android's status bar shows only this picture's shape, in white
   const BADGE = <%= raw image_path('plugin_assets/redmine_chat/chat-badge.png').to_json %>
 
@@ -47,21 +45,5 @@
         await self.clients.openWindow(url)
       }
     })())
-  })
-
-  // Chrome replaces a subscription now and then. Without this the server keeps the old one, the push service
-  // turns it away, and the phone gets nothing until the app is next opened.
-  self.addEventListener("pushsubscriptionchange", (event) => {
-    const old = event.oldSubscription
-    if (!old) return // nothing to prove it was ours: the page registers the new one when it's next opened
-    event.waitUntil((async () => {
-      const sub = event.newSubscription ||
-        await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: old.options.applicationServerKey })
-      await fetch(RENEW, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ old_subscription: old.toJSON(), subscription: sub.toJSON() })
-      })
-    })().catch(() => {}))
   })
 })()

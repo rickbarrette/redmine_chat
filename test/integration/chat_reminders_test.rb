@@ -118,7 +118,8 @@ class ChatRemindersTest < Redmine::IntegrationTest
     due = bot_message(jsmith, 'due')
     assert due.urgent?
     assert_equal reminder, due.reminder
-    ChatPushSubscription.register(jsmith, endpoint: 'https://push.example/a', p256dh: 'k', auth: 'a')
+    skip 'redmine_pwa not installed' unless RedmineChat.push?
+    push_device(jsmith)
     jsmith.pref.update!(chat_quiet_from: '00:00', chat_quiet_to: '23:59')
     WebPush.expects(:payload_send).once
     ChatPushJob.perform_now(due.id, jsmith.id)

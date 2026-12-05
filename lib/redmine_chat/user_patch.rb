@@ -13,7 +13,6 @@ module RedmineChat
     def self.included(base)
       base.class_eval do
         has_many :chat_memberships, dependent: :delete_all
-        has_many :chat_push_subscriptions, dependent: :delete_all
         before_destroy :hand_chat_messages_to_anonymous
       end
     end

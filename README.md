@@ -6,7 +6,7 @@ Direct messages and group chats inside Redmine, with push notifications on phone
 
 * **Direct and group chats.** Start a chat with one person, or pick several and optionally name the group. Any member can add people or rename a group. Anyone can leave a group, and the last one out removes it.
 * **Live.** Messages, "Seen", and "… is typing" show up as they happen. If the live connection can't be made (a proxy that blocks WebSockets), the page checks for new messages every 15 seconds instead.
-* **Push notifications** on Android, iPhone (Redmine installed on the home screen, iOS 16.4+) and desktop Chrome, Edge and Firefox. Turn them on per device with **Turn on notifications on this device** in the chat list or **My account**. Tapping a notification opens the chat. The installed app's icon shows the unread count.
+* **Push notifications** on Android, iPhone (Redmine installed on the home screen, iOS 16.4+) and desktop Chrome, Edge and Firefox, sent through [redmine_pwa](https://github.com/rickbarrette/redmine_pwa) (without it, open tabs still notify and missed messages are emailed). Turn them on per device with **Turn on notifications on this device** in the chat list or under **Notifications** in **My account**. Tapping a notification opens the chat. The installed app's icon shows the unread count.
 * **Popups.** If Redmine is the page you're looking at, a new message shows as a popup in the corner, and clicking it opens the chat. It stays until it's closed, opened, or the chat is read anywhere, and it follows you to the next page. Otherwise it's a system notification. You don't get both.
 * **Sounds**, chosen in My account: a beep with popups (the default), *retro* send and receive sounds (a whoosh-pop when you send, a chime for every message that arrives while Redmine is in front), *custom* sounds, or off. The built-in ones are made in the browser, so there are no sound files. For *custom*, an administrator uploads a send and a receive sound (MP3, WAV or OGG, up to 1 MB each) in the plugin's settings. They're kept in `files/redmine_chat/sounds/`, only people who can chat can download them, and a sound that isn't uploaded plays the retro one instead. Browsers only let a page play sound once you've clicked or typed on it, and Safari asks again on every page load; a message sound that can't play is skipped, not played late. To have Safari play them without a click, set **Safari › Settings for this website › Auto-Play** to *Allow All Auto-Play*.
 * **Chat on every page.** On desktops a chat bubble sits in the corner of every page and opens a small chat panel. The full chat is at **Chat** in the top menu (`/chat`), which phones use. The menu, the bubble and the browser tab show the unread count.
@@ -35,16 +35,16 @@ Direct messages and group chats inside Redmine, with push notifications on phone
 * Redmine 7.0+
 * HTTPS (browsers only allow push notifications and service workers over HTTPS)
 * One Redmine server process (Redmine's Docker image runs one). See *Live updates*.
-* Optional: [redmine_pwa](https://github.com/rickbarrette/redmine_pwa), to install Redmine on phones (needed for push on iPhones), shrink photos, and add a Chat shortcut to the app icon.
+* Optional: [redmine_pwa](https://github.com/rickbarrette/redmine_pwa) 2026.12.2 or later, for push notifications, installing Redmine on phones, shrinking photos, and a Chat shortcut on the app icon.
 
 ## Installation
 
 1. Clone into `plugins/redmine_chat`.
-2. `bundle install` (adds the `web-push` gem).
+2. `bundle install`.
 3. `bundle exec rake redmine:plugins:migrate RAILS_ENV=production`
 4. Restart Redmine.
 5. **Administration › Roles and permissions**: give **Use chat** to the roles that should chat. Admins always can. Give it to *Non member* to let everyone signed in chat.
-6. **Back up `files/redmine_chat/`** with your other files. It holds the encryption key (`chat.key`) and the push notification keys (`vapid.json`), both made the first time they're needed. Without `chat.key` the chat history can't be read. Without `vapid.json` every device has to turn notifications on again.
+6. **Back up `files/redmine_chat/`** with your other files. It holds the encryption key (`chat.key`), made the first time it's needed. Without it the chat history can't be read. (An older `vapid.json` there was handed to redmine_pwa; see below.)
 
 Settings (Administration › Plugins › Redmine Chat plugin › Configure): how long secret messages last, how long before unread messages are emailed, and the custom send and receive sounds.
 
@@ -55,10 +55,10 @@ To keep the key outside the files folder, set `REDMINE_CHAT_KEY` to 32 random by
 ## How it works
 
 * **Live updates** use Rails' ActionCable at `/chat/cable`, signed in with the same session as the page. It checks Redmine's session token, so signing out or a session timing out closes it within 5 minutes. It uses the in-process `async` adapter, so nothing else (Redis) has to run. If Redmine ever runs more than one server process, add a `config/cable.yml` for the `solid_cable` adapter so the processes share messages through the database.
-* **Push notifications** use Web Push with the server's own VAPID keys. The push service in the middle (Google, Apple or Mozilla) only sees encrypted data. With redmine_pwa installed, its service worker imports `/chat/service-worker-push.js`. Without it, chat registers its own service worker at `/chat/sw.js`. Both are public, like redmine_pwa's.
+* **Push notifications** are sent by redmine_pwa (`RedminePwa::Push.send_to`), with chat's own payload; redmine_pwa's service worker imports `/chat/service-worker-push.js` (public), which shows chat's notifications, keeps the app icon's unread count and opens the chat when one is tapped. Devices, server keys and subscription renewal belong to redmine_pwa.
+* **Moved to redmine_pwa (2026.12.5).** Earlier versions kept their own push keys (`files/redmine_chat/vapid.json`) and devices. On the first page or push after upgrading, chat hands both to redmine_pwa (unless it already has keys of its own, in which case devices quietly subscribe again on their next visit), so nobody has to turn notifications on again. The old `chat_push_subscriptions` table is emptied and will be dropped in a later version.
 * **Shared phones.** A device notifies whoever last signed in on it. Signing out stops the device's notifications. An admin signed in as someone else keeps their own device.
 * **Who's looking.** Each open tab tells the server when it's in front and in use, and repeats it every 30 seconds. A tab that goes quiet for 75 seconds (a phone locked, or a page Android froze) or has had no input for 3 minutes no longer counts. Someone looking at Redmine gets a popup in the page, and their other devices get the push 30 seconds later if the message is still unread.
-* **Push subscriptions** that the push service replaces (Chrome does this now and then) are re-registered by the service worker at once, by proving the old subscription's secret (no session needed). A phone app that comes back from the background also checks its subscription, at most once an hour.
 * **Reminders** are kept in the database and sent by a thread in the Redmine process every 15 seconds. It starts with the first page load or live connection after a boot, so a restart only delays them. From cron, `bundle exec rake redmine_chat:reminders RAILS_ENV=production` does the same.
 * **Email** waits in Redmine's job queue (Rails' default `async` queue, which is in memory). A restart drops waiting emails. The next message schedules again.
 * **Secret messages** are deleted as people use chat. To also delete them on a schedule, run `bundle exec rake redmine_chat:purge RAILS_ENV=production` from cron.
@@ -71,7 +71,8 @@ The Chat pages in `doc/` are shown in the wiki's staff guide when [redmine_qbo](
 
 ## Hooks used
 
-* redmine_pwa `:pwa_service_worker_scripts`: the push notification script.
+* redmine_pwa `:pwa_service_worker_scripts`: chat's push notification script.
+* redmine_pwa's `RedminePwa::Push` and `RedminePwa.push` (pwa_push.js): sending pushes, and the enable button.
 * redmine_pwa `:pwa_manifest_shortcuts`: Chat on the app icon's long-press menu.
 * redmine_qbo `:qbo_docs` and `:qbo_doc_values` (optional): the staff guide pages.
 * redmine_pwa's `RedminePwa.shrinkPhoto(file)`: shrinks photos before they upload.
