@@ -16,7 +16,7 @@ class ChatMessagesController < ChatBaseController
   before_action :find_message, only: [:reveal, :update, :destroy, :react, :send_to_issue]
 
   def index
-    scope = @conversation.messages.includes(:user, :attachments, reveals: :user, reactions: :user, reply_to: [:user, :attachments])
+    scope = @conversation.messages.includes(:user, :attachments, :reminder, reveals: :user, reactions: :user, reply_to: [:user, :attachments])
     scope = scope.where('chat_messages.id < ?', params[:before].to_i) if params[:before].present?
     scope = scope.where('chat_messages.id > ?', params[:after].to_i) if params[:after].present?
     messages = scope.order(id: :desc).limit(PAGE + 1).to_a
@@ -24,15 +24,18 @@ class ChatMessagesController < ChatBaseController
     render json: { messages: messages.first(PAGE).reverse.map { |m| m.as_json_for(User.current) }, more: more }
   end
 
+  # In the Reminders chat the bot answers (plain text only: no files, secrets or replies)
   def create
+    bot = @conversation.reminders?
     message = @conversation.messages.new(user: User.current, kind: 'text',
-                                         secret: ActiveModel::Type::Boolean.new.cast(params[:secret]) || false)
+                                         secret: !bot && (ActiveModel::Type::Boolean.new.cast(params[:secret]) || false))
     message.body = params[:body].to_s.strip
-    message.attach_tokens(params[:tokens], User.current)
-    message.reply_to = @conversation.messages.find_by(id: params[:reply_to_id]) if params[:reply_to_id].present?
+    message.attach_tokens(params[:tokens], User.current) unless bot
+    message.reply_to = @conversation.messages.find_by(id: params[:reply_to_id]) if params[:reply_to_id].present? && !bot
     return render_errors(message.errors.full_messages) unless message.save
 
-    @conversation.membership_for(User.current).mark_read!(message.id)
+    RedmineChat::Reminders::Bot.reply(message) if bot
+    @conversation.membership_for(User.current).mark_read!(bot ? @conversation.messages.maximum(:id) : message.id)
     render json: message.as_json_for(User.current), status: :created
   end
 

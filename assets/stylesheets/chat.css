@@ -1,7 +1,7 @@
 /* Redmine Chat. Colours come from Redmine's Open Color variables, so redmine_dark_mode (which redefines them)
    darkens chat too. */
 
-.chat-app {
+.chat-app, .chat-overlay {
   --chat-bg: var(--oc-white, #fff);
   --chat-soft: var(--oc-gray-0, #f8f9fa);
   --chat-line: var(--oc-gray-3, #dee2e6);
@@ -488,3 +488,45 @@ a.chat-issue-closed { text-decoration: line-through; }
 .chat-search-snippet { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--chat-muted); font-size: 13px; }
 .chat-search-snippet mark { background: var(--oc-yellow-2, #ffec99); color: inherit; padding: 0 1px; border-radius: 2px; }
 .chat-empty:empty { display: none; }
+
+/* ------------------------------------------------------------------ reminders */
+
+.chat-avatar-bot { background: var(--oc-yellow-1, #fff3bf); color: inherit; font-size: 17px; }
+.chat-bot-alert .chat-bubble { background: var(--chat-secret); border-left: 3px solid var(--chat-secret-line); }
+.chat-bot-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.chat-bot-button {
+  padding: 4px 10px;
+  border: 1px solid var(--chat-line);
+  border-radius: 14px;
+  background: var(--chat-bg);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.chat-bot-button:hover:not(:disabled) { border-color: var(--chat-accent); }
+.chat-bot-button:disabled { opacity: .5; cursor: default; }
+.chat-bot-primary { border-color: var(--chat-accent); background: var(--chat-accent); color: #fff; }
+.chat-bot-link { border: 0; background: none; color: var(--chat-accent); text-decoration: underline; padding: 4px 2px; }
+.chat-bot-status { color: var(--chat-muted); font-size: 13px; }
+.chat-bot-list { list-style: none; margin: 0; padding: 0; width: 100%; }
+.chat-bot-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--chat-line); }
+.chat-bot-list li:first-child { border-top: 0; }
+.chat-bot-list small { display: block; color: var(--chat-muted); }
+.chat-reminder-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-reminder-quick button {
+  padding: 6px 10px;
+  border: 1px solid var(--chat-line);
+  border-radius: 14px;
+  background: var(--chat-soft);
+  color: inherit;
+}
+.chat-reminder-quick button:hover { border-color: var(--chat-accent); }
+.chat-reminder-form { display: flex; flex-direction: column; gap: 8px; }
+.chat-reminder-form label { display: flex; flex-direction: column; gap: 2px; font-weight: 600; font-size: 13px; }
+.chat-reminder-form input { font-weight: normal; padding: 6px; }
+.chat-reminder-form button[type=submit] { align-self: flex-end; }
+.chat-reminder-existing h4 { margin: 4px 0; font-size: 13px; }
+.chat-overlay { position: fixed; inset: 0; z-index: 1000; display: block; background: transparent; }
+.chat-overlay .chat-dialog { position: absolute; }
+.chat-remind-issue { margin-left: 6px; }

@@ -14,6 +14,7 @@ class ChatConversationsController < ChatBaseController
   before_action :require_group, only: [:update, :add_members, :leave]
 
   def index
+    ChatConversation.reminders_for(User.current)
     conversations = ChatConversation.visible_to(User.current).includes(memberships: :user)
                                     .order(Arel.sql('COALESCE(last_message_at, chat_conversations.created_at) DESC'))
                                     .limit(200).to_a
@@ -84,7 +85,7 @@ class ChatConversationsController < ChatBaseController
   private
 
   def require_group
-    render_errors(l(:error_chat_direct_only)) if @conversation.direct?
+    render_errors(l(:error_chat_direct_only)) unless @conversation.group?
   end
 
   def conversation_json

@@ -13,7 +13,9 @@ module RedmineChat
     # Secret messages are wiped (text and files) this many hours after they're sent
     'secret_hours' => '24',
     # Unread messages are emailed after this many minutes (0: never)
-    'email_delay_minutes' => '15'
+    'email_delay_minutes' => '15',
+    # Reminders for a day without a time ("tomorrow", "friday"), and the Tomorrow snooze, go off at this time
+    'reminder_time' => '08:00'
   }.freeze
 
   # Per-person choices kept in their preferences (My account)

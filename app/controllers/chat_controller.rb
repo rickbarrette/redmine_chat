@@ -55,7 +55,7 @@ class ChatController < ChatBaseController
     scope = RedmineChat.users.where.not(id: User.current.id)
     scope = scope.like(params[:q]) if params[:q].present?
     users = scope.sorted.limit(25).to_a
-    render json: { users: users.map { |u| { id: u.id, name: u.name } } }
+    render json: { users: users.map { |u| { id: u.id, name: u.name, login: u.login } } }
   end
 
   # Subjects for #123 links in messages, only for issues this person can see

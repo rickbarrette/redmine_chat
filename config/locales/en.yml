@@ -143,3 +143,76 @@ en:
   error_chat_no_file: No file was received
   error_chat_send_failed: "Couldn't send: %{reason}"
   error_chat_too_big: "%{name} is bigger than the %{max} limit"
+  # Reminders bot
+  label_chat_reminders: Reminders
+  label_chat_reminder: Reminder
+  label_chat_reminder_you: you
+  label_chat_remind_me: Remind me
+  label_chat_reminder_when: "When?"
+  label_chat_reminder_when_placeholder: "e.g. friday 2pm, in 45 minutes, dec 12"
+  label_chat_reminder_note: Note (optional)
+  label_chat_reminder_set_button: Set reminder
+  label_chat_reminder_set_ok: "Reminder set: %{when}"
+  label_chat_reminder_in_20m: In 20 minutes
+  label_chat_reminder_in_1h: In 1 hour
+  label_chat_reminder_in_3h: In 3 hours
+  label_chat_reminder_tomorrow: Tomorrow morning
+  label_chat_reminder_monday: Monday morning
+  label_chat_reminder_snooze_10m: 10 min
+  label_chat_reminder_snooze_1h: Snooze 1 hour
+  label_chat_reminder_snooze_1h_short: 1 hour
+  label_chat_reminder_snooze_3h: 3 hours
+  label_chat_reminder_snooze_tomorrow: Tomorrow
+  label_chat_reminder_done: Done
+  label_chat_reminder_stop: Stop repeating
+  label_chat_reminder_cancel: Cancel
+  label_chat_reminder_cancelled: Cancelled
+  label_chat_reminder_finished: Done
+  label_chat_reminder_went_off: Sent
+  label_chat_reminder_snoozed: "Snoozed until %{when}"
+  label_chat_reminder_stopped: Stopped repeating
+  label_chat_reminder_for: "for %{name}"
+  label_chat_reminder_go_to_message: Go to the message
+  label_chat_reminder_placeholder: "e.g. remind me tomorrow at 8 to call the parts guy"
+  label_chat_reminder_yours: Your reminders
+  label_chat_reminder_at_today: "today at %{time}"
+  label_chat_reminder_at_tomorrow: "tomorrow at %{time}"
+  label_chat_reminder_at_day: "%{day} at %{time}"
+  label_chat_reminder_every_day: "every day at %{time}"
+  label_chat_reminder_every_weekday: "every weekday at %{time}"
+  label_chat_reminder_every_week: "every %{days} at %{time}"
+  label_chat_reminder_every_month: "on the %{day} of every month at %{time}"
+  label_chat_reminder_next: "next: %{time}"
+  text_chat_reminders_hello: |-
+    Hi! I'm your reminder bot. Tell me what to remind you about and when, in plain words:
+
+    - remind me tomorrow at 8 to call the parts guy
+    - in 20 minutes check the oven
+    - remind @jsmith friday 2pm order tires
+    - every weekday at 7:30 open the shop
+
+    Type **list** to see your reminders. You can also set one from an issue (**Remind me**) or a chat message (⋯ › **Remind me**).
+  text_chat_reminders_examples: "Try something like: *remind me tomorrow at 8 to call the parts guy*, *in 2 hours check the oven*, or *every monday at 9 order supplies*. Type **help** for more."
+  text_chat_reminders_none: "You don't have any reminders coming up."
+  text_chat_reminders_list:
+    one: "1 reminder coming up:"
+    other: "%{count} reminders coming up:"
+  text_chat_reminder_set: "OK, I'll remind %{who} %{when}: %{text}"
+  text_chat_reminder_set_for_you: "%{name} set a reminder for you, %{when}: %{text}"
+  text_chat_reminder_from: "From %{name}"
+  text_chat_reminder_finished: "✅ %{name} finished: %{text}"
+  text_chat_reminder_about_message: "Message from %{name}: %{text}"
+  text_chat_reminder_about_secret: "A secret message from %{name}"
+  error_chat_reminder_no_time: "I couldn't tell when to remind you."
+  error_chat_reminder_no_text: "What should the reminder say?"
+  error_chat_reminder_past: "That time has already gone by."
+  error_chat_reminder_too_far: "That's more than 2 years away."
+  error_chat_reminder_bad_time: "That isn't a time I understand."
+  error_chat_reminder_bad_date: "That isn't a date I understand."
+  error_chat_reminder_unknown_people: "I don't know who %{names} is. Use their login, like @jsmith."
+  error_chat_reminder_too_many: "You already have %{max} reminders waiting. Cancel some first."
+  error_chat_reminder_not_yours: "That reminder isn't yours."
+  error_chat_reminder_closed: "That reminder has already gone off or was cancelled."
+  error_chat_reminder_action: "That can't be done with this reminder."
+  setting_chat_reminder_time: Default reminder time
+  text_chat_reminder_time: 'For reminders with a day but no time ("tomorrow", "friday"), and the Tomorrow snooze. 24-hour, like 08:00.'

@@ -14,22 +14,23 @@ class ChatChannel < ActionCable::Channel::Base
   periodically :check_session, every: 5.minutes
 
   def subscribed
-    @focused = false
+    RedmineChat::Reminders::Ticker.ensure_running
     stream_for "user:#{current_user.id}"
     RedmineChat::Notifier.presence_changed(current_user, true) if RedmineChat::Presence.connect(current_user.id)
   end
 
   def unsubscribed
-    RedmineChat::Presence.blur(current_user.id) if @focused
+    RedmineChat::Presence.blur(current_user.id, presence_key)
     RedmineChat::Notifier.presence_changed(current_user, false) if RedmineChat::Presence.disconnect(current_user.id)
   end
 
+  # Sent on every change, and every half minute while the tab is in front (see Presence)
   def focus(data)
-    focused = data['focused'] == true
-    return if focused == @focused
-
-    @focused = focused
-    focused ? RedmineChat::Presence.focus(current_user.id) : RedmineChat::Presence.blur(current_user.id)
+    if data['focused'] == true
+      RedmineChat::Presence.focus(current_user.id, presence_key)
+    else
+      RedmineChat::Presence.blur(current_user.id, presence_key)
+    end
   end
 
   # Typing... goes to the conversation's other members, and is never stored
@@ -44,6 +45,11 @@ class ChatChannel < ActionCable::Channel::Base
   end
 
   private
+
+  # This tab, among someone's tabs
+  def presence_key
+    @presence_key ||= SecureRandom.hex(8)
+  end
 
   # Signed out, or the session expired: close the connection (the page reconnects only if still signed in)
   def check_session

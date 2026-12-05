@@ -9,6 +9,11 @@
   <em class="info"><%= l(:text_chat_email_delay_minutes) %></em>
 </p>
 <p>
+  <label for="settings_reminder_time"><%= l(:setting_chat_reminder_time) %></label>
+  <%= time_field_tag 'settings[reminder_time]', @settings['reminder_time'].presence || RedmineChat::DEFAULTS['reminder_time'], id: 'settings_reminder_time' %>
+  <em class="info"><%= l(:text_chat_reminder_time) %></em>
+</p>
+<p>
   <label><%= l(:label_chat_key) %></label>
   <% if RedmineChat::Crypto.key_source == :env %>
     <%= l(:text_chat_key_env) %>

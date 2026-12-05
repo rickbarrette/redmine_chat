@@ -1,7 +1,7 @@
 <%= l(:mail_body_chat_unread, title: @title) %>
 
 <% @messages.each do |message| -%>
-<%= message.user.name %> (<%= format_time(message.created_at) %>):
+<%= message.sender_name %> (<%= format_time(message.created_at) %>):
 <%= message.secret? ? "\u{1F512} #{l(:label_chat_secret_message)}" : message.body %>
 <% message.attachments.each do |attachment| unless message.secret? -%>
   <%= "\u{1F4CE}" %> <%= attachment.filename %>

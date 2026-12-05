@@ -40,15 +40,31 @@ class ChatNotificationsTest < ActiveSupport::TestCase
     assert_not_includes broadcasts(ChatChannel.broadcasting_for('user:3')).join, '9911'
   end
 
-  def test_no_push_for_someone_looking_at_redmine_or_who_muted
+  def test_push_waits_for_someone_looking_at_redmine_and_none_when_muted
     chat = direct_chat
-    RedmineChat::Presence.focus(3)
-    say(chat, jsmith, 'hi')
-    assert_enqueued_jobs 0, only: ChatPushJob
+    RedmineChat::Presence.focus(3, 'tab')
+    freeze_time do
+      say(chat, jsmith, 'hi')
+      assert_enqueued_with(job: ChatPushJob, args: [chat.messages.last.id, 3],
+                           at: RedmineChat::Notifier::FOCUSED_PUSH_DELAY.from_now)
+    end
     RedmineChat::Presence.reset
+    clear_enqueued_jobs
     chat.membership_for(dlopper).update!(muted: true)
     say(chat, jsmith, 'hi again')
     assert_enqueued_jobs 0, only: ChatPushJob
+  end
+
+  def test_focus_runs_out_when_a_tab_goes_quiet
+    RedmineChat::Presence.focus(3, 'phone')
+    assert RedmineChat::Presence.focused?(3)
+    assert_not RedmineChat::Presence.focused?(3, RedmineChat::Presence::FOCUS_TTL.from_now + 1)
+    RedmineChat::Presence.focus(3, 'phone')
+    RedmineChat::Presence.focus(3, 'desk')
+    RedmineChat::Presence.blur(3, 'phone')
+    assert RedmineChat::Presence.focused?(3)
+    RedmineChat::Presence.blur(3, 'desk')
+    assert_not RedmineChat::Presence.focused?(3)
   end
 
   def test_push_goes_to_each_device_and_forgets_gone_ones

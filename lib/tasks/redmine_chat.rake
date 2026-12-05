@@ -13,4 +13,9 @@ namespace :redmine_chat do
   task purge: :environment do
     puts "Wiped #{ChatMessage.purge_expired} secret messages"
   end
+
+  desc 'Send due reminders (the server also does this every few seconds while it runs)'
+  task reminders: :environment do
+    puts "Sent #{RedmineChat::Reminders::Dispatcher.run} reminders"
+  end
 end

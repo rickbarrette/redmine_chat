@@ -11,6 +11,10 @@
 module RedmineChat
   # Tells members' browsers about changes, and sends push notifications and email for new messages
   module Notifier
+    # Someone looking at Redmine on one device sees a popup there; their phone still buzzes after this long if the
+    # message is still unread (they walked away from the desk, or it was a different device than they're holding)
+    FOCUSED_PUSH_DELAY = 30.seconds
+
     # A new message: live to every member's open tabs; a push to members not looking at Redmine; and an email
     # later if it's still unread
     def self.message_created(message)
@@ -24,11 +28,22 @@ module RedmineChat
           membership.last_mention_message_id = message.id
         end
         broadcast(membership.user_id, type: 'message', message: json)
-        next if membership.user_id == message.user_id || message.kind != 'text' || !membership.alerts_for?(message)
+        next if membership.user_id == message.user_id || !message.alerts? || !membership.alerts_for?(message)
 
-        ChatPushJob.perform_later(message.id, membership.user_id) unless Presence.focused?(membership.user_id)
+        schedule_push(membership, message)
         schedule_email(membership, message)
       end
+    end
+
+    # Now, or a little later when they're looking at Redmine somewhere (the job skips it if it's been read by then)
+    def self.schedule_push(membership, message)
+      if Presence.focused?(membership.user_id)
+        ChatPushJob.set(wait: FOCUSED_PUSH_DELAY).perform_later(message.id, membership.user_id)
+      else
+        ChatPushJob.perform_later(message.id, membership.user_id)
+      end
+    rescue NotImplementedError
+      nil # a job queue that can't wait: the popup they're looking at has to do
     end
 
     # Later, if still unread. Needs a job queue that can wait (Rails' default "async" can; "inline" can't).
@@ -76,6 +91,8 @@ module RedmineChat
     # What a phone shows. Encrypted for the device by the push service rules (RFC 8291), so the push service in
     # the middle (Google, Apple, Mozilla) can't read it.
     def self.push_payload(message, user)
+      return reminder_push_payload(message, user) if message.bot?
+
       conversation = message.conversation
       sender = message.user&.name.to_s
       mentioned = message.alerted_user_ids.include?(user.id)
@@ -95,6 +112,28 @@ module RedmineChat
         message_id: message.id,
         unread: ChatMembership.unread_total(user)
       }
+    end
+
+    # A reminder: one notification each (they don't replace each other), with Snooze and Done right on it for one
+    # that's due. The token lets the service worker press them without a session (see ChatReminderActionsController).
+    def self.reminder_push_payload(message, user)
+      conversation = message.conversation
+      payload = {
+        title: "\u23F0 #{::I18n.t(:label_chat_reminder)}",
+        body: message.preview.delete_prefix("\u23F0").strip,
+        url: "#{Redmine::Utils.relative_url_root}/chat/c/#{conversation.id}",
+        tag: "redmine-chat-#{conversation.id}-#{message.id}",
+        conversation_id: conversation.id,
+        message_id: message.id,
+        unread: ChatMembership.unread_total(user)
+      }
+      if message.bot_type == 'due' && message.reminder&.manageable_by?(user)
+        payload[:actions] = [{ action: 'snooze', title: ::I18n.t(:label_chat_reminder_snooze_1h) },
+                             { action: 'done', title: ::I18n.t(:label_chat_reminder_done) }]
+        payload[:act_url] = "#{Redmine::Utils.relative_url_root}/chat/reminders/notification"
+        payload[:token] = RedmineChat::Reminders.action_token(message, user)
+      end
+      payload
     end
   end
 end

@@ -37,6 +37,12 @@ RedmineApp::Application.routes.draw do
   post 'chat/messages/:id/reactions', to: 'chat_messages#react', as: :chat_message_reactions
   post 'chat/messages/:id/issue', to: 'chat_messages#send_to_issue', as: :chat_message_issue
 
+  # Reminders: set one (from an issue or a chat message), the bot's buttons, and the notification's buttons
+  get 'chat/reminders', to: 'chat_reminders#index', as: :chat_reminders
+  post 'chat/reminders', to: 'chat_reminders#create'
+  post 'chat/reminders/notification', to: 'chat_reminder_actions#create', as: :chat_reminder_notification
+  post 'chat/reminders/:id/act', to: 'chat_reminders#act', as: :chat_reminder_act
+
   post 'chat/uploads', to: 'chat_uploads#create', as: :chat_uploads
 
   # Custom send and receive sounds (uploaded in the plugin's settings)
@@ -47,6 +53,8 @@ RedmineApp::Application.routes.draw do
   # This device (by its push endpoint), or one picked from My account's list
   post 'chat/push_subscriptions', to: 'chat_push_subscriptions#create', as: :chat_push_subscriptions
   delete 'chat/push_subscriptions', to: 'chat_push_subscriptions#destroy'
+  # From the service worker when the push service replaced this device's subscription
+  post 'chat/push_subscriptions/renew', to: 'chat_push_subscription_renewals#create', as: :chat_push_subscription_renew
   delete 'chat/push_subscriptions/:id', to: 'chat_push_subscriptions#remove', as: :chat_push_subscription
 
   # Push notification handling for the service worker: imported by redmine_pwa's, or registered on its own

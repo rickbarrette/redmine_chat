@@ -18,6 +18,7 @@ module RedmineChat
         return user.logged? ? '' : javascript_include_tag('chat_signout', plugin: :redmine_chat)
       end
 
+      RedmineChat::Reminders::Ticker.ensure_running
       controller = context[:controller]
       safe_join([
         javascript_tag("window.RedmineChat = #{chat_config(user, controller).to_json};"),
@@ -84,7 +85,9 @@ module RedmineChat
         search: chat_search_path,
         issue: issue_path(id: ':id').sub('%3Aid', ':id'),
         uploads: chat_uploads_path,
-        push: chat_push_subscriptions_path
+        push: chat_push_subscriptions_path,
+        reminders: chat_reminders_path,
+        reminderAct: chat_reminder_act_path(id: ':id').sub('%3Aid', ':id')
       }
     end
 
@@ -107,6 +110,13 @@ module RedmineChat
       label_chat_notifications_enable label_chat_notifications_on label_chat_notifications_blocked
       label_chat_notifications_ios label_chat_offline label_chat_files label_chat_secret_files
       error_chat_send_failed error_chat_too_big label_chat_new_message
+      label_chat_reminders label_chat_remind_me label_chat_reminder_when label_chat_reminder_when_placeholder
+      label_chat_reminder_note label_chat_reminder_set_button label_chat_reminder_set_ok label_chat_reminder_in_20m
+      label_chat_reminder_in_1h label_chat_reminder_in_3h label_chat_reminder_tomorrow label_chat_reminder_monday
+      label_chat_reminder_snooze_10m label_chat_reminder_snooze_1h_short label_chat_reminder_snooze_tomorrow
+      label_chat_reminder_done label_chat_reminder_stop label_chat_reminder_cancel label_chat_reminder_cancelled
+      label_chat_reminder_finished label_chat_reminder_went_off label_chat_reminder_snoozed label_chat_reminder_stopped
+      label_chat_reminder_for label_chat_reminder_go_to_message label_chat_reminder_placeholder label_chat_reminder_yours
     ].freeze
 
     def chat_labels

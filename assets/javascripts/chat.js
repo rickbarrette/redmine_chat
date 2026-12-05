@@ -4,7 +4,8 @@
 // - popups: a toast in the page someone is looking at, a system notification otherwise (push, see
 //   chat_service_worker/push.js.erb);
 // - the unread count on the Chat menu item, the tab title and the installed app's icon;
-// - the chat itself, on the /chat page and in the bubble docked on every other page (desktop).
+// - the chat itself, on the /chat page and in the bubble docked on every other page (desktop);
+// - reminders: the Reminders bot's chat and its buttons, and "Remind me" on messages and issues.
 (function () {
   'use strict';
 
@@ -87,6 +88,10 @@
     var hue = (Number(id) * 137) % 360;
     return '<span class="chat-avatar ' + (extraClass || '') + '" style="--chat-hue:' + hue + '" aria-hidden="true">' +
       esc(initials(name)) + '</span>';
+  }
+
+  function botAvatar(extraClass) {
+    return '<span class="chat-avatar chat-avatar-bot ' + (extraClass || '') + '" aria-hidden="true">⏰</span>';
   }
 
   function sameDay(a, b) {
@@ -290,7 +295,7 @@
     var wasTyping = typing && typing[message.user_id];
     if (typing) delete typing[message.user_id];
 
-    if (message.user_id !== ME && message.kind === 'text') {
+    if (message.user_id !== ME && (message.kind === 'text' || message.kind === 'reminder')) {
       var mentioned = mentionsMe(message);
       var alerts = !conversation.muted || mentioned;
       if (alerts && (config.sound === 'retro' || config.sound === 'custom')) receiveSound(message);
@@ -435,12 +440,28 @@
     }).catch(function () {});
   }
 
+  // Looking at Redmine: the tab is in front and someone has used it lately. A desk computer left with Redmine in
+  // front isn't "looking", so phones still get pushes. Said again every half minute while true, because the server
+  // forgets a tab that goes quiet (a locked phone can't always say it went away).
+  var IDLE_AFTER = 3 * 60 * 1000;
+  var lastInput = Date.now();
   var lastFocus = null;
+
+  function looking() {
+    return document.visibilityState === 'visible' && document.hasFocus() && Date.now() - lastInput < IDLE_AFTER;
+  }
+
   function reportFocus(force) {
-    var focused = document.visibilityState === 'visible' && document.hasFocus();
+    var focused = looking();
     if (!channel || (!force && focused === lastFocus)) return;
     lastFocus = focused;
     channel.perform('focus', { focused: focused });
+  }
+
+  function noteInput() {
+    var wasIdle = Date.now() - lastInput >= IDLE_AFTER;
+    lastInput = Date.now();
+    if (wasIdle) reportFocus();
   }
 
   var typingSent = {};
@@ -488,8 +509,8 @@
   function toast(conversation, message) {
     showToast({
       conversationId: conversation.id,
-      title: conversation.kind === 'direct' ? message.user_name : conversation.title,
-      body: (conversation.kind === 'direct' ? '' : (mentionsMe(message) ? fmt(L.mentionedYou, { name: message.user_name }) : message.user_name) + ': ') + previewOf(message),
+      title: conversation.kind === 'group' ? conversation.title : message.user_name,
+      body: (conversation.kind !== 'group' ? '' : (mentionsMe(message) ? fmt(L.mentionedYou, { name: message.user_name }) : message.user_name) + ': ') + previewOf(message),
       userId: message.user_id,
       userName: message.user_name
     });
@@ -501,12 +522,12 @@
       document.body.appendChild(toastBox);
     }
     var item = el('<div class="chat-toast" role="status">' +
-      avatar(data.userId, data.userName) +
+      (data.userId ? avatar(data.userId, data.userName) : botAvatar()) +
       '<button type="button" class="chat-toast-open"><strong>' + esc(data.title) + '</strong><span>' + esc(data.body) + '</span></button>' +
       '<button type="button" class="chat-toast-close" title="' + esc(L.close) + '" aria-label="' + esc(L.close) + '">×</button></div>');
     item.querySelector('.chat-toast-open').addEventListener('click', function () {
       removeToast(item);
-      openConversation(data.conversationId);
+      if (data.conversationId) openConversation(data.conversationId);
     });
     item.querySelector('.chat-toast-close').addEventListener('click', function () { removeToast(item); });
     // One toast per chat: a newer message replaces the older one
@@ -716,8 +737,8 @@
   }
 
   function localNotification(conversation, message) {
-    var title = conversation.kind === 'direct' ? message.user_name : conversation.title;
-    var body = (conversation.kind === 'direct' ? '' : message.user_name + ': ') + previewOf(message);
+    var title = conversation.kind === 'group' ? conversation.title : message.user_name;
+    var body = (conversation.kind !== 'group' ? '' : message.user_name + ': ') + previewOf(message);
     var options = { body: body, tag: 'redmine-chat-' + conversation.id, renotify: true,
                     data: { url: path(U.conversationPage, conversation.id), conversationId: conversation.id } };
     registration().then(function (reg) {
@@ -734,8 +755,9 @@
     }
     registration().then(function (reg) {
       if (!reg || !reg.getNotifications) return;
-      return reg.getNotifications({ tag: 'redmine-chat-' + id }).then(function (list) {
-        list.forEach(function (n) { n.close(); });
+      var tag = 'redmine-chat-' + id;
+      return reg.getNotifications().then(function (list) {
+        list.forEach(function (n) { if (n.tag === tag || n.tag.indexOf(tag + '-') === 0) n.close(); });
       });
     }).catch(function () {});
   }
@@ -1051,14 +1073,15 @@
     var current = this.screen === 'thread' ? this.current : null;
     this.list.innerHTML = items.length ? items.map(function (c) {
       var other = c.kind === 'direct' ? (c.members.find(function (m) { return m.id !== ME; }) || c.members[0]) : null;
-      var icon = other ? personAvatar(other.id, other.name) : avatar(c.id, c.issue_id ? '#' : c.title, 'chat-avatar-group');
+      var icon = c.kind === 'reminders' ? botAvatar() : other ? personAvatar(other.id, other.name) :
+        avatar(c.id, c.issue_id ? '#' : c.title, 'chat-avatar-group');
       return '<button type="button" role="listitem" class="chat-item' + (c.id === current ? ' chat-item-current' : '') +
         (c.unread ? ' chat-item-unread' : '') + '" data-id="' + c.id + '">' + icon +
         '<span class="chat-item-text"><span class="chat-item-top"><strong>' + esc(c.title) + '</strong>' +
         '<time>' + esc(shortWhen(c.last_message_at)) + '</time></span>' +
         '<span class="chat-item-bottom"><span class="chat-item-preview">' +
         (typingNames(c.id).length ? DOTS + '<span class="chat-visually-hidden">' + esc(typingNames(c.id).length === 1 ? fmt(L.typing, { name: typingNames(c.id)[0] }) : L.typingMany) + '</span>' :
-          esc(c.last_message ? (c.kind !== 'direct' && c.last_message.kind === 'text' ? c.last_message.user_name + ': ' : '') + previewOf(c.last_message) : '')) +
+          esc(c.last_message ? (c.kind === 'group' && c.last_message.kind === 'text' ? c.last_message.user_name + ': ' : '') + previewOf(c.last_message) : '')) +
         '</span>' + (c.muted ? '<span class="chat-muted" title="' + esc(L.unmute) + '">🔕</span>' : '') +
         (c.unread && c.mentioned ? '<span class="chat-mentioned" title="' + esc(fmt(L.mentionedYou, { name: '' }).trim()) + '">@</span>' : '') +
         (c.unread ? '<span class="chat-unread">' + c.unread + '</span>' : '') + '</span></span></button>';
@@ -1181,6 +1204,8 @@
       if (quote) return self.showMessage(Number(quote.dataset.quote));
       var reaction = e.target.closest('.chat-reaction');
       if (reaction) return self.react(Number(reaction.dataset.id), reaction.dataset.emoji);
+      var botButton = e.target.closest('.chat-bot-button');
+      if (botButton) return self.botAction(botButton);
       if (e.target.closest('.chat-older')) self.loadOlder();
     });
 
@@ -1250,6 +1275,13 @@
       self.renderPending();
     });
 
+    // The Reminders chat takes plain words: no files, photos, secrets or voice
+    var conversation = state.conversations[this.current];
+    if (conversation && conversation.kind === 'reminders') {
+      this.main.querySelectorAll('.chat-attach, .chat-camera, .chat-secret, .chat-mic').forEach(function (b) { b.hidden = true; });
+      this.input.setAttribute('aria-label', L.reminderPlaceholder);
+    }
+
     this.renderHeader();
     this.renderMessages(true);
     this.renderTyping();
@@ -1271,7 +1303,21 @@
     var query = this.mentionQuery();
     if (!list || !c || !query) { if (list) list.hidden = true; return; }
     var q = query.text.toLowerCase();
-    this.mentionChoices = c.members.filter(function (m) {
+    var pool = c.members;
+    if (c.kind === 'reminders') {
+      // Reminders can be for anyone who can chat, not just this chat's members
+      var self = this;
+      if (this.userQuery !== q) {
+        this.userQuery = q;
+        api('GET', U.users + '?q=' + encodeURIComponent(q)).then(function (data) {
+          if (self.userQuery !== q) return;
+          self.userPool = data.users;
+          self.suggestMentions();
+        }).catch(function () {});
+      }
+      pool = this.userPool || [];
+    }
+    this.mentionChoices = pool.filter(function (m) {
       return m.id !== ME && m.login && (m.login.toLowerCase().indexOf(q) === 0 ||
         m.name.toLowerCase().split(/\s+/).some(function (w) { return w.indexOf(q) === 0; }));
     }).slice(0, 8);
@@ -1329,7 +1375,7 @@
   ChatView.prototype.renderHeader = function () {
     var c = state.conversations[this.current];
     if (!c || !this.main.querySelector('.chat-thread-title')) return;
-    var group = c.kind !== 'direct';
+    var group = c.kind === 'group';
     var other = group ? null : c.members.find(function (m) { return m.id !== ME; });
     var others = c.members.filter(function (m) { return m.id !== ME; }).map(function (m) { return m.name; });
     var sub = group ? '<button type="button" class="chat-members-toggle" aria-expanded="false" title="' +
@@ -1345,12 +1391,10 @@
     }).join('') + '</ul>';
     if (!group) panel.hidden = true;
     var items = [];
-    if (c.kind !== 'direct') {
-      items.push(['people', L.showPeople], ['add', L.addPeople], ['rename', L.rename]);
-    }
+    if (group) items.push(['people', L.showPeople], ['add', L.addPeople], ['rename', L.rename]);
     items.push(['mute', c.muted ? L.unmute : L.mute]);
     if (this.mode === 'dock') items.push(['page', L.openPage]);
-    if (c.kind !== 'direct') items.push(['leave', L.leave]);
+    if (group) items.push(['leave', L.leave]);
     this.main.querySelector('.chat-menu-list').innerHTML = items.map(function (i) {
       return '<button type="button" data-action="' + i[0] + '">' + esc(i[1]) + '</button>';
     }).join('');
@@ -1410,15 +1454,17 @@
     var stick = forceBottom || this.atBottom();
     var fromBottom = box.scrollHeight - box.scrollTop;
     var html = t.more && t.loaded ? '<button type="button" class="chat-older">' + esc(L.loadOlder) + '</button>' : '';
-    var previous = null;
+    var previous = null;  // the message before, for grouping (null after a system or bot line)
+    var lastDay = null;   // for the day lines, which those don't break
     var unreadFrom = this.unreadFrom;
     var divided = false;
     t.messages.forEach(function (m) {
       var date = new Date(m.created_at);
-      if (!previous || !sameDay(new Date(previous.created_at), date)) {
+      if (!lastDay || !sameDay(lastDay, date)) {
         html += '<div class="chat-day"><span>' + esc(dayLabel(date)) + '</span></div>';
         previous = null;
       }
+      lastDay = date;
       if (unreadFrom !== null && !divided && m.id > unreadFrom && m.user_id !== ME) {
         html += '<div class="chat-new-divider"><span>' + esc(L.newMessages) + '</span></div>';
         divided = true;
@@ -1426,6 +1472,13 @@
       }
       if (m.kind === 'system') {
         html += '<div class="chat-system">' + esc(m.body) + ' <time>' + esc(timeOf(m.created_at)) + '</time></div>';
+        previous = null;
+        return;
+      }
+      if (m.kind === 'reminder' || m.kind === 'bot') {
+        html += '<div class="chat-message chat-bot-message' + (m.kind === 'reminder' ? ' chat-bot-alert' : '') + '" data-id="' + m.id + '">' +
+          botAvatar() + '<div class="chat-bubble-wrap"><div class="chat-bubble">' + messageBody(m) + botControls(m) +
+          '<time title="' + esc(date.toLocaleString()) + '">' + esc(timeOf(m.created_at)) + '</time></div></div></div>';
         previous = null;
         return;
       }
@@ -1502,6 +1555,46 @@
     return html;
   }
 
+  // The Reminders bot's buttons under its message: Snooze/Done/Stop on a reminder that went off, Cancel on one
+  // waiting to, or what became of it; and the list of upcoming reminders
+  function botControls(m) {
+    var b = m.bot || {};
+    var r = b.reminder;
+    var html = '';
+    function button(label, attrs, extraClass) {
+      return '<button type="button" class="chat-bot-button' + (extraClass ? ' ' + extraClass : '') + '" ' + attrs + '>' + esc(label) + '</button>';
+    }
+    function act(reminder, what, snooze) {
+      return 'data-reminder="' + reminder.id + '" data-do="' + what + '" data-message="' + m.id + '"' + (snooze ? ' data-snooze="' + snooze + '"' : '');
+    }
+    function status(text) { return '<span class="chat-bot-status">' + esc(text) + '</span>'; }
+    function settled(reminder) {
+      return { cancelled: L.reminderCancelled, done: L.reminderFinished, sent: L.reminderWentOff }[reminder.status] || '';
+    }
+
+    if (b.type === 'due' && r) {
+      var open = r.manageable && (r.status === 'sent' || (r.recurring && r.status === 'pending'));
+      if (b.state === 'done') html = status('✓ ' + L.reminderFinished);
+      else if (b.state === 'snoozed') html = status(fmt(L.reminderSnoozed, { when: r.snooze_until_text || '' }));
+      else if (b.state === 'stopped') html = status(L.reminderStopped);
+      else if (open) {
+        html = button(L.reminderSnooze10m, act(r, 'snooze', '10m')) + button(L.reminderSnooze1hShort, act(r, 'snooze', '1h')) +
+          button(L.reminderSnoozeTomorrow, act(r, 'snooze', 'tomorrow')) + button('✓ ' + L.reminderDone, act(r, 'done'), 'chat-bot-primary') +
+          (r.recurring ? button(L.reminderStop, act(r, 'stop')) : '');
+      } else if (settled(r)) html = status(settled(r));
+      if (b.about) html += button(L.reminderGoToMessage, 'data-jump-conversation="' + b.about.conversation_id + '" data-jump-message="' + b.about.message_id + '"', 'chat-bot-link');
+    } else if (b.type === 'set' && r) {
+      html = (r.status === 'pending' || r.status === 'sending') && r.manageable ? button(L.reminderCancel, act(r, 'cancel')) : status(settled(r));
+    } else if (b.type === 'list' && (b.reminders || []).length) {
+      html = '<ul class="chat-bot-list">' + b.reminders.map(function (x) {
+        var who = x.user_id !== ME ? ' · ' + fmt(L.reminderFor, { name: x.user_name }) : '';
+        return '<li><span><strong>' + esc(x.text) + '</strong><small>' + esc(x.when + who) + '</small></span>' +
+          (x.status === 'pending' && x.manageable ? button(L.reminderCancel, act(x, 'cancel')) : '') + '</li>';
+      }).join('') + '</ul>';
+    }
+    return html ? '<div class="chat-bot-controls">' + html + '</div>' : '';
+  }
+
   function quoteHtml(m) {
     var q = m.reply_to;
     if (!q) return '';
@@ -1525,6 +1618,7 @@
     var items = [];
     if (m.kind === 'text') items.push(['reply', L.replyTo]);
     if (m.kind === 'text' && !m.secret) items.push(['issue', L.sendToIssue]);
+    if (m.kind === 'text' && !m.deleted) items.push(['remind', L.remindMe]);
     if (m.user_id === ME && m.kind === 'text' && !m.secret && Date.now() - new Date(m.created_at) < (config.editMinutes || 15) * 60000) {
       items.push(['edit', L.edit]);
     }
@@ -1571,6 +1665,29 @@
     if (action === 'reply') return this.setReply(m);
     if (action === 'edit') return this.setEditing(m);
     if (action === 'issue') return this.sendToIssue(m);
+    if (action === 'remind') {
+      var self = this;
+      return reminderDialog(this.main, { chat_message_id: m.id }, function (reminder) {
+        self.notice(esc(fmt(L.reminderSetOk, { when: reminder.when })));
+      });
+    }
+  };
+
+  // A bot button: snooze, done, stop or cancel (the server then refreshes the message everywhere), or go to the
+  // message a reminder is about
+  ChatView.prototype.botAction = function (button) {
+    if (button.dataset.jumpConversation) {
+      return this.jumpTo(Number(button.dataset.jumpConversation), Number(button.dataset.jumpMessage));
+    }
+    var self = this;
+    var row = button.closest('.chat-bot-controls');
+    row.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+    api('POST', path(U.reminderAct, button.dataset.reminder), {
+      'do': button.dataset['do'], snooze: button.dataset.snooze, message_id: Number(button.dataset.message)
+    }).catch(function (e) {
+      row.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+      self.showError(e.message);
+    });
   };
 
   // ---- Voice messages: tap 🎤 to record, ✓ sends it as an audio file, ✕ throws it away
@@ -1678,6 +1795,90 @@
     });
     search.focus();
   };
+
+  // ---- Reminders: "Remind me" on a chat message (⋯ menu) or an issue page
+
+  var REMINDER_QUICK = [['in 20 minutes', 'reminderIn20m'], ['in 1 hour', 'reminderIn1h'], ['in 3 hours', 'reminderIn3h'],
+                        ['tomorrow', 'reminderTomorrow'], ['monday', 'reminderMonday']];
+
+  // Quick picks, or "when" in plain words ("friday 2pm"). about: { chat_message_id } or { issue_id }. On an issue
+  // it also lists this person's reminders for it, with Cancel.
+  function reminderDialog(container, about, done, onClose) {
+    var dialog = el('<div class="chat-dialog chat-reminder-dialog" role="dialog" aria-label="' + esc(L.remindMe) + '">' +
+      '<div class="chat-dialog-box"><header><strong>⏰ ' + esc(L.remindMe) + '</strong>' +
+      '<button type="button" class="chat-dialog-close" aria-label="' + esc(L.close) + '">×</button></header>' +
+      '<div class="chat-reminder-quick">' + REMINDER_QUICK.map(function (q) {
+        return '<button type="button" data-when="' + esc(q[0]) + '">' + esc(L[q[1]]) + '</button>';
+      }).join('') + '</div>' +
+      '<form class="chat-reminder-form">' +
+        '<label>' + esc(L.reminderWhen) + '<input type="text" name="when" autocomplete="off" placeholder="' + esc(L.reminderWhenPlaceholder) + '"></label>' +
+        (about.issue_id ? '<label>' + esc(L.reminderNote) + '<input type="text" name="note" maxlength="200" autocomplete="off"></label>' : '') +
+        '<button type="submit">' + esc(L.reminderSetButton) + '</button>' +
+      '</form>' +
+      '<p class="chat-dialog-status" role="status"></p>' +
+      (about.issue_id ? '<div class="chat-reminder-existing"></div>' : '') +
+      '</div></div>');
+    container.appendChild(dialog);
+    var form = dialog.querySelector('form');
+    var whenInput = form.querySelector('[name=when]');
+    var note = form.querySelector('[name=note]');
+    var status = dialog.querySelector('.chat-dialog-status');
+    var existing = dialog.querySelector('.chat-reminder-existing');
+    var close = function () { dialog.remove(); if (onClose) onClose(); };
+    var busy = function (on) { dialog.querySelectorAll('button, input').forEach(function (b) { b.disabled = on; }); };
+
+    function set(when) {
+      if (!when) { whenInput.focus(); return; }
+      busy(true);
+      api('POST', U.reminders, Object.assign({ when: when, note: note ? note.value : '' }, about)).then(function (data) {
+        close();
+        if (done) done(data.reminder);
+      }).catch(function (e) {
+        busy(false);
+        status.textContent = e.message;
+      });
+    }
+
+    function listExisting() {
+      if (!existing) return;
+      api('GET', U.reminders + '?issue_id=' + encodeURIComponent(about.issue_id)).then(function (data) {
+        var mine = data.reminders.filter(function (r) { return r.status === 'pending'; });
+        existing.innerHTML = mine.length ? '<h4>' + esc(L.reminderYours) + '</h4><ul class="chat-bot-list">' + mine.map(function (r) {
+          return '<li><span><strong>' + esc(r.text) + '</strong><small>' + esc(r.when) + '</small></span>' +
+            (r.manageable ? '<button type="button" class="chat-bot-button" data-cancel="' + r.id + '">' + esc(L.reminderCancel) + '</button>' : '') + '</li>';
+        }).join('') + '</ul>' : '';
+      }).catch(function () {});
+    }
+
+    dialog.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+    dialog.addEventListener('click', function (e) {
+      if (e.target === dialog || e.target.closest('.chat-dialog-close')) return close();
+      var quick = e.target.closest('[data-when]');
+      if (quick) return set(quick.dataset.when);
+      var cancel = e.target.closest('[data-cancel]');
+      if (cancel) {
+        cancel.disabled = true;
+        api('POST', path(U.reminderAct, cancel.dataset.cancel), { 'do': 'cancel' }).then(listExisting).catch(function (err) {
+          status.textContent = err.message;
+        });
+      }
+    });
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      set(whenInput.value.trim());
+    });
+    listExisting();
+    whenInput.focus();
+  }
+
+  // On an issue page, outside the chat views: a floating copy of the dialog, and a toast saying when
+  function issueReminder(button) {
+    var host = el('<div class="chat-app chat-overlay"></div>');
+    document.body.appendChild(host);
+    reminderDialog(host, { issue_id: Number(button.dataset.issueId) }, function (reminder) {
+      showToast({ conversationId: 0, title: L.reminders, body: fmt(L.reminderSetOk, { when: reminder.when }) });
+    }, function () { host.remove(); button.focus(); });
+  }
 
   // A short note above the message box that goes away on its own
   ChatView.prototype.notice = function (html) {
@@ -1806,7 +2007,9 @@
     if (!button) return;
     button.setAttribute('aria-pressed', this.secret ? 'true' : 'false');
     this.main.querySelector('.chat-composer').classList.toggle('chat-composer-secret', this.secret);
-    this.input.placeholder = this.secret ? fmt(L.secretPlaceholder, { hours: config.secretHours }) : L.messagePlaceholder;
+    var c = state.conversations[this.current];
+    var plain = c && c.kind === 'reminders' ? L.reminderPlaceholder : L.messagePlaceholder;
+    this.input.placeholder = this.secret ? fmt(L.secretPlaceholder, { hours: config.secretHours }) : plain;
   };
 
   ChatView.prototype.renderPending = function () {
@@ -2126,6 +2329,24 @@
     window.addEventListener('focus', focusChanged);
     window.addEventListener('blur', focusChanged);
     document.addEventListener('visibilitychange', focusChanged);
+    ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(function (name) {
+      window.addEventListener(name, noteInput, { passive: true, capture: true });
+    });
+    setInterval(function () { reportFocus(looking()); }, 30000);
+
+    // A phone app that comes back from the background often isn't reloaded: check its push subscription then too
+    // (the push service may have replaced it), at most once an hour
+    var pushChecked = Date.now();
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState !== 'visible' || Date.now() - pushChecked < 3600000) return;
+      pushChecked = Date.now();
+      checkPush();
+    });
+
+    document.addEventListener('click', function (e) {
+      var remind = e.target.closest('.chat-remind-issue');
+      if (remind) issueReminder(remind);
+    });
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('message', function (e) {

@@ -192,6 +192,8 @@ class ChatApiTest < Redmine::IntegrationTest
       get '/chat/service-worker-push.js'
       assert_response :success
       assert_includes response.body, 'showNotification'
+      assert_includes response.body, 'pushsubscriptionchange'
+      assert_match %r{"/assets/plugin_assets/redmine_chat/chat-badge(-\h+)?\.png"}, response.body
       get '/chat/sw.js'
       assert_includes response.body, 'importScripts("/chat/service-worker-push.js?v='
     end

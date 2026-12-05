@@ -29,7 +29,8 @@ class ChatMembership < ApplicationRecord
     scope = ChatMessage.joins('INNER JOIN chat_memberships ON chat_memberships.conversation_id = chat_messages.conversation_id')
                        .where(chat_memberships: { user_id: user.id })
                        .where('chat_messages.id > chat_memberships.last_read_message_id')
-                       .where(kind: 'text', deleted_at: nil).where.not(user_id: user.id)
+                       .where(deleted_at: nil)
+                       .where("(chat_messages.kind = 'text' AND chat_messages.user_id <> ?) OR chat_messages.kind = 'reminder'", user.id)
     scope = scope.where(conversation_id: conversation_ids) if conversation_ids
     scope.group(:conversation_id).count
   end

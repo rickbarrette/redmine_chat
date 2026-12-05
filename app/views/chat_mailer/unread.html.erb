@@ -2,7 +2,7 @@
 
 <% @messages.each do |message| %>
   <p>
-    <strong><%= message.user.name %></strong> <small><%= format_time(message.created_at) %></small><br>
+    <strong><%= message.sender_name %></strong> <small><%= format_time(message.created_at) %></small><br>
     <% if message.secret? %>
       <em>&#x1F512; <%= l(:label_chat_secret_message) %></em>
     <% else %>

@@ -26,8 +26,8 @@ class ChatUnreadMailJob < ApplicationJob
       return self.class.set(wait_until: quiet_until).perform_later(membership_id, message_id)
     end
 
-    messages = membership.conversation.messages.live.where(kind: 'text').where('id > ?', seen)
-                         .where.not(user_id: user.id).order(:id).includes(:user, :attachments).last(20)
+    messages = membership.conversation.messages.live.where(kind: %w[text reminder]).where('id > ?', seen)
+                         .where('user_id IS NULL OR user_id <> ?', user.id).order(:id).includes(:user, :attachments).last(20)
     return if messages.empty?
 
     ChatMailer.unread(user, membership.conversation, messages).deliver_now

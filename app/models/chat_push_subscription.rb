@@ -30,6 +30,17 @@ class ChatPushSubscription < ApplicationRecord
     retry
   end
 
+  # The push service gave this device a new subscription. Another row may hold the new endpoint already (the page
+  # registered it first): that one stays and this one goes.
+  def renew(endpoint:, p256dh:, auth:)
+    digest = self.class.digest(endpoint)
+    if self.class.where(endpoint_digest: digest).where.not(id: id).exists?
+      destroy
+    else
+      update(endpoint: endpoint, endpoint_digest: digest, p256dh: p256dh, auth: auth)
+    end
+  end
+
   # A short name for My account's device list, from the browser's user agent
   def device_name
     ua = user_agent.to_s

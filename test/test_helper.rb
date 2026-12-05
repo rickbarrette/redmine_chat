@@ -15,7 +15,7 @@ require File.expand_path('../../../test/test_helper', __dir__)
 module ChatTestHelper
   def setup_chat
     # Chat tables aren't fixtures: start empty (rolled back with each test)
-    [ChatReaction, ChatSecretReveal, ChatPushSubscription, ChatMembership, ChatConversation].each(&:delete_all)
+    [ChatReaction, ChatSecretReveal, ChatPushSubscription, ChatReminder, ChatMembership, ChatConversation].each(&:delete_all)
     Attachment.where(container_type: 'ChatMessage').delete_all
     ChatMessage.delete_all
     Role.find(2).add_permission!(:use_chat)
