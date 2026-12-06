@@ -35,7 +35,7 @@ Direct messages and group chats inside Redmine, with push notifications on phone
 * Redmine 7.0+
 * HTTPS (browsers only allow push notifications and service workers over HTTPS)
 * One Redmine server process (Redmine's Docker image runs one). See *Live updates*.
-* Optional: [redmine_pwa](https://github.com/rickbarrette/redmine_pwa) 2026.12.2 or later, for push notifications, installing Redmine on phones, shrinking photos, and a Chat shortcut on the app icon.
+* Optional: [redmine_pwa](https://github.com/rickbarrette/redmine_pwa) 2026.12.3 or later, for push notifications, installing Redmine on phones, shrinking photos, and a Chat shortcut on the app icon.
 
 ## Installation
 

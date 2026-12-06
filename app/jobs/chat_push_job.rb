@@ -24,6 +24,6 @@ class ChatPushJob < ApplicationJob
     return if RedmineChat::QuietHours.quiet?(user) && !message.urgent?
 
     payload = RedmineChat::Notifier.push_payload(message, user).to_json
-    RedminePwa::Push.send_to(user, payload)
+    RedminePwa::Push.send_to(user, payload, due_at: scheduled_at || enqueued_at)
   end
 end
