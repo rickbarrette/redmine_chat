@@ -4,6 +4,9 @@ en:
   label_chat_new: New chat
   label_chat_search: Search chats
   label_chat_no_conversations: No chats yet. Start one with New chat.
+  label_chat_loading: Loading chats…
+  label_chat_load_failed: Couldn't load your chats. Trying again…
+  label_chat_try_again: Try again
   label_chat_pick_conversation: Pick a chat, or start a new one.
   label_chat_start: Start chat
   label_chat_group_name: "Group name (optional)"

@@ -49,6 +49,8 @@
     return Math.max(1, Math.round(bytes / 1024)) + ' KB';
   }
 
+  var GET_TIMEOUT = 20000;
+
   function api(method, url, body) {
     var options = {
       method: method,
@@ -61,7 +63,15 @@
       options.headers['Content-Type'] = 'application/json';
       options.body = JSON.stringify(body);
     }
+    // A request the server never answers (busy, or a dropped connection) gives up, so it can be tried again
+    var timer = null;
+    if (method === 'GET' && window.AbortController) {
+      var abort = new AbortController();
+      options.signal = abort.signal;
+      timer = setTimeout(function () { abort.abort(); }, GET_TIMEOUT);
+    }
     return fetch(url, options).then(function (response) {
+      clearTimeout(timer);
       if (response.status === 204) return {};
       return response.json().catch(function () { return {}; }).then(function (data) {
         if (!response.ok) {
@@ -182,6 +192,7 @@
 
   var state = {
     loaded: false,
+    listFailed: false,  // the chat list couldn't be loaded (yet): tried again by itself, or with Try again
     conversations: {},  // id -> conversation (with members, unread, last_message)
     threads: {},        // conversation id -> { messages: [], more: true, loaded: false }
     lastMessageId: 0,
@@ -225,6 +236,7 @@
       state.present = {};
       (data.online || []).forEach(function (id) { state.present[id] = true; });
       state.loaded = true;
+      state.listFailed = false;
       emit('conversations');
     });
   }
@@ -991,7 +1003,7 @@
   };
 
   ChatView.prototype.update = function (event, detail) {
-    if (event === 'conversations' || event === 'conversation' || event === 'message' || event === 'read' || event === 'typing' || event === 'presence') {
+    if (event === 'conversations' || event === 'conversation' || event === 'message' || event === 'read' || event === 'typing' || event === 'presence' || event === 'listFailed') {
       this.renderList();
     }
     if (this.screen !== 'thread' || !this.current) return;
@@ -1007,7 +1019,12 @@
   };
 
   ChatView.prototype.renderList = function () {
-    if (!state.loaded) return;
+    if (!state.loaded) {
+      this.list.innerHTML = state.listFailed ?
+        '<p class="chat-empty">' + esc(L.loadFailed) + ' <button type="button" class="chat-retry">' + esc(L.tryAgain) + '</button></p>' :
+        '<p class="chat-empty">' + esc(L.loading) + '</p>';
+      return;
+    }
     var search = this.search;
     var items = conversationList().filter(function (c) {
       return !search || c.title.toLowerCase().indexOf(search) >= 0 ||
@@ -1034,8 +1051,11 @@
   ChatView.prototype.open = function (id, fromHistory) {
     if (!state.conversations[id]) {
       var self = this;
-      return loadConversation(id).then(function () { self.open(id, fromHistory); }).catch(function () {});
+      return loadConversation(id).then(function () { self.open(id, fromHistory); }).catch(function (error) {
+        if (error.status !== 404) self.pending = id;
+      });
     }
+    this.pending = null;
     var changed = this.current !== id || this.screen !== 'thread';
     this.current = id;
     this.setScreen('thread');
@@ -2227,6 +2247,37 @@
 
   // ---------------------------------------------------------------- start
 
+  // The chat list, tried again until it loads: a busy server or a phone between networks would otherwise leave
+  // the chat page empty until reloaded. Waits a little longer each time (2 s, 4 s ... 30 s), and tries at once
+  // when the page comes back to the front, the network returns, or someone presses Try again.
+  var listTries = 0;
+  var listTimer = null;
+  var listLoading = false;
+
+  function loadList() {
+    if (listLoading) return;
+    listLoading = true;
+    clearTimeout(listTimer);
+    var first = !state.loaded;
+    loadConversations().then(function () {
+      listLoading = false;
+      listTries = 0;
+      views.forEach(function (v) { if (v.pending && !v.current) v.open(v.pending, true); });
+      if (first) restoreToasts();
+    }).catch(function () {
+      listLoading = false;
+      if (state.loaded) return;
+      state.listFailed = true;
+      emit('listFailed');
+      listTries += 1;
+      listTimer = setTimeout(loadList, Math.min(30000, 1000 * Math.pow(2, listTries)));
+    });
+  }
+
+  function loadListIfMissing() {
+    if (!state.loaded) loadList();
+  }
+
   function start() {
     var page = document.getElementById('chat-page');
     if (page) {
@@ -2257,7 +2308,7 @@
     on(function (event) {
       if (event === 'conversations' || event === 'conversation' || event === 'message' || event === 'read') updateBadges();
     });
-    loadConversations().then(restoreToasts).catch(function () {});
+    loadList();
     unlockAudio();
     connect();
     checkPush();
@@ -2269,6 +2320,10 @@
       }
     }
     window.addEventListener('focus', focusChanged);
+    window.addEventListener('online', loadListIfMissing);
+    window.addEventListener('pageshow', loadListIfMissing);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') loadListIfMissing(); });
+    document.addEventListener('click', function (e) { if (e.target.closest('.chat-retry')) loadList(); });
     window.addEventListener('blur', focusChanged);
     document.addEventListener('visibilitychange', focusChanged);
     ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(function (name) {

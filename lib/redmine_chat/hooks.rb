@@ -93,6 +93,7 @@ module RedmineChat
       label_chat_edit label_chat_editing label_chat_edited label_chat_record_voice label_chat_recording label_chat_cancel
       error_chat_mic_blocked label_chat_voice_message label_chat_online label_chat_search_messages label_chat_search_none
       label_chat_search_more label_chat_searching
+      label_chat_loading label_chat_load_failed label_chat_try_again
       label_chat label_chat_new label_chat_search label_chat_no_conversations label_chat_pick_conversation
       label_chat_start label_chat_group_name label_chat_people label_chat_send label_chat_message_placeholder
       label_chat_secret_placeholder label_chat_secret_message label_chat_secret_on label_chat_reveal
