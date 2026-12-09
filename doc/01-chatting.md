@@ -2,6 +2,8 @@
 
 Chat is for direct messages and group chats inside Redmine. **Chat** in the top menu opens the full chat. On a desktop, the chat bubble in the corner of every page opens a small chat panel, so you can answer without leaving what you're doing. The menu, the bubble and the browser tab show how many messages are unread.
 
+If your chats can't load (no signal, or Redmine is busy), the page says so and keeps trying by itself. Tap **Try again** to retry right away.
+
 ## Starting a chat
 
 Click **New chat**, pick one person for a direct message or several for a group, and click **Start chat**. A group can have a name.
