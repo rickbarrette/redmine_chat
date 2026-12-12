@@ -1,5 +1,7 @@
 # Chat
 
+{{>toc}}
+
 Chat is for direct messages and group chats inside Redmine. **Chat** in the top menu opens the full chat. On a desktop, the chat bubble in the corner of every page opens a small chat panel, so you can answer without leaving what you're doing. The menu, the bubble and the browser tab show how many messages are unread.
 
 If your chats can't load (no signal, or Redmine is busy), the page says so and keeps trying by itself. Tap **Try again** to retry right away.
@@ -43,4 +45,7 @@ Type in the chat list's search box. It finds chats by name and also searches mes
 
 ## Privacy
 
-Message text is stored encrypted. Only a chat's members can see it, administrators included. For passwords and other sensitive information, use a [secret message](03-secret-messages.md).
+Message text is stored encrypted. Only a chat's members can see it, administrators included.
+
+> [!TIP]
+> For passwords and other sensitive information, use a [secret message](03-secret-messages.md).
