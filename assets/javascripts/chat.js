@@ -760,6 +760,13 @@
     }).catch(function () {});
   }
 
+  // redmine_pwa's service worker, which shows and closes chat's notifications; null without one (no redmine_pwa,
+  // plain http). getRegistration, not ready: ready never settles when no worker is registered.
+  function registration() {
+    if (!('serviceWorker' in navigator)) return Promise.resolve(null);
+    return navigator.serviceWorker.getRegistration().then(function (reg) { return reg || null; }).catch(function () { return null; });
+  }
+
   function closeNotifications(id) {
     if (toastBox) {
       toastBox.querySelectorAll('[data-conversation="' + id + '"]').forEach(function (t) { t.remove(); });
