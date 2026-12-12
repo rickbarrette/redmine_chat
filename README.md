@@ -73,7 +73,7 @@ The Chat pages in `doc/` are shown in the wiki's staff guide when [redmine_qbo](
 
 * redmine_pwa `:pwa_service_worker_scripts`: chat's push notification script.
 * redmine_pwa's `RedminePwa::Push` and `RedminePwa.push` (pwa_push.js): sending pushes, and the enable button.
-* redmine_pwa `:pwa_manifest_shortcuts`: Chat on the app icon's long-press menu.
+* redmine_pwa `:pwa_manifest_shortcuts`: Chat on the app icon's long-press menu, third (`position: 2`, redmine_pwa 2026.12.7 or later; older versions put it last, where Android doesn't show it).
 * redmine_qbo `:qbo_docs` and `:qbo_doc_values` (optional): the staff guide pages.
 * redmine_pwa's `RedminePwa.shrinkPhoto(file)`: shrinks photos before they upload.
 

@@ -35,9 +35,9 @@ module RedmineChat
       "#{chat_service_worker_push_path}?v=#{RedmineChat.version}"
     end
 
-    # redmine_pwa: long-press the app icon for Chat
+    # redmine_pwa: long-press the app icon for Chat. Third, after New issue and My issues: Android only shows three
     def pwa_manifest_shortcuts(_context = {})
-      { name: l(:label_chat), url: chat_path }
+      { name: l(:label_chat), url: chat_path, position: 2 }
     end
 
     private
