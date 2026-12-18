@@ -39,7 +39,7 @@ In a group, any member can **Add people** or **Rename** it. **Leave chat** takes
 
 **Send to…** on an estimate, invoice or draft sends a link to it in chat:
 
-1. Click **Send to…**. On a draft, it's in the **Drafts** list and at the top of the draft when you open it.
+1. Click **Send to…**. On an estimate or invoice, it's in the **⋯** menu. On a draft, it's in the **Drafts** list and at the top of the draft when you open it.
 2. Pick one or more people or group chats. Each person gets it in their direct chat with you.
 3. Add a message if you like, then click **Send**.
 
