@@ -117,6 +117,13 @@ en:
   error_chat_sound_failed: "Couldn't upload the sound (%{reason})."
   label_chat_sound_try: ▶ Try
   button_chat_discuss: Discuss in chat
+  button_chat_send_to: "Send to…"
+  label_chat_send_to: "Send to…"
+  label_chat_send_to_search: "Find a person or group"
+  label_chat_send_to_note: "Add a message (optional)"
+  label_chat_send_to_no_access: "May not be able to open it"
+  label_chat_send_to_sent: "Sent to %{names}"
+  label_chat_send_to_nobody: "Nobody found"
   setting_chat_secret_hours: Secret messages last (hours)
   setting_chat_email_delay_minutes: Email unread messages after (minutes)
   text_chat_secret_hours: Secret messages and their files are deleted this long after they're sent.

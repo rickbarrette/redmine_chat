@@ -27,6 +27,9 @@ module RedmineChat
 
     # The issue page: "Discuss" opens the issue's group chat
     render_on :view_issues_show_description_bottom, partial: 'redmine_chat/discuss'
+    # Any plugin's "Send to…" link, for a page or document it names:
+    #   call_hook(:view_send_to_links, url: some_path, title: 'Estimate #1068', permissions: [:view_customers])
+    render_on :view_send_to_links, partial: 'redmine_chat/send_to'
     # My account: email, sound and quiet hours (redmine_pwa lists the devices that get notifications)
     render_on :view_my_account_preferences, partial: 'redmine_chat/my_account'
 
@@ -89,7 +92,8 @@ module RedmineChat
     LABELS = %i[
       label_chat_show_people label_chat_you label_chat_mentioned_you label_chat_actions label_chat_react
       label_chat_reply_to label_chat_replying_to label_chat_send_to_issue label_chat_find_issue label_chat_sent_to_issue
-      label_chat_no_issues label_chat_no_notes label_chat_new_messages
+      label_chat_send_to label_chat_send_to_search label_chat_send_to_note label_chat_send_to_no_access
+      label_chat_send_to_sent label_chat_send_to_nobody label_chat_no_issues label_chat_no_notes label_chat_new_messages
       label_chat_edit label_chat_editing label_chat_edited label_chat_record_voice label_chat_recording label_chat_cancel
       error_chat_mic_blocked label_chat_voice_message label_chat_online label_chat_search_messages label_chat_search_none
       label_chat_search_more label_chat_searching

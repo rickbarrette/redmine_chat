@@ -1,0 +1,8 @@
+<%# "Send to…" for the page or document another plugin named with call_hook(:view_send_to_links, url:, title:,
+    permissions:). chat.js asks who to send it to. permissions (optional): any of them opens it, so people with
+    none are marked. %>
+<% if RedmineChat.allowed?(User.current) && local_assigns[:url].present? && local_assigns[:title].present? %>
+  <%= link_to sprite_icon('comments', l(:button_chat_send_to)), '#',
+              class: 'icon icon-comments chat-send-to', role: 'button',
+              data: { url: url, title: title, permissions: Array(local_assigns[:permissions]).join(',').presence }.compact %>
+<% end %>

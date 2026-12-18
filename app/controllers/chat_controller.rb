@@ -50,12 +50,20 @@ class ChatController < ChatBaseController
                    unread_total: ChatMembership.unread_total(User.current) }
   end
 
-  # People to start a chat with or add to one
+  # People to start a chat with or add to one. With permissions (Send to…), can_open says whether each has any
+  # of them, so could open the link; it's only a hint, the linked page does its own checking.
   def users
     scope = RedmineChat.users.where.not(id: User.current.id)
     scope = scope.like(params[:q]) if params[:q].present?
     users = scope.sorted.limit(25).to_a
-    render json: { users: users.map { |u| { id: u.id, name: u.name, login: u.login } } }
+    permissions = params[:permissions].to_s.split(',').first(20).filter_map { |p| Redmine::AccessControl.permission(p.to_sym)&.name }
+    render json: {
+      users: users.map do |u|
+        person = { id: u.id, name: u.name, login: u.login }
+        person[:can_open] = permissions.any? { |p| u.allowed_to_globally?(p) } if permissions.any?
+        person
+      end
+    }
   end
 
   # Subjects for #123 links in messages, only for issues this person can see

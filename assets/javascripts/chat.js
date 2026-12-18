@@ -549,6 +549,8 @@
     toastBox.appendChild(item);
     while (toastBox.children.length > 4) toastBox.firstElementChild.remove();
     // It stays until it's closed, opened, or the chat is read (here or on another device): see closeNotifications
+    // A confirmation (brief) goes away on its own.
+    if (data.brief) setTimeout(function () { removeToast(item); }, 8000);
     saveToasts();
   }
 
@@ -1850,6 +1852,139 @@
     }, function () { host.remove(); button.focus(); });
   }
 
+  // ---- "Send to…" links (the :view_send_to_links hook): sends a page's link to people or group chats
+
+  // A link's text in Markdown, without its special characters meaning anything
+  function escapeMarkdown(text) { return String(text).replace(/[\\\[\]*_`<>~]/g, '\\$&'); }
+
+  // Each person picked gets it in their direct chat; each group in its own
+  function sendToDialog(button) {
+    var url = new URL(button.dataset.url, window.location.href).href;
+    var title = button.dataset.title;
+    var permissions = button.dataset.permissions || '';
+    var host = el('<div class="chat-app chat-overlay"></div>');
+    var dialog = el('<div class="chat-dialog chat-send-to-dialog" role="dialog" aria-modal="true" aria-label="' + esc(L.sendTo) + '">' +
+      '<form class="chat-dialog-box"><header><strong>' + esc(L.sendTo) + '</strong>' +
+      '<button type="button" class="chat-dialog-close" aria-label="' + esc(L.close) + '">×</button></header>' +
+      '<div class="chat-send-to-what">' + esc(title) + '</div>' +
+      '<div class="chat-picked"></div>' +
+      '<input type="search" class="chat-send-to-search" autocomplete="off" placeholder="' + esc(L.sendToSearch) + '" aria-label="' + esc(L.sendToSearch) + '">' +
+      '<div class="chat-people-list" role="list"></div>' +
+      '<textarea class="chat-send-to-note" rows="2" maxlength="2000" placeholder="' + esc(L.sendToNote) + '" aria-label="' + esc(L.sendToNote) + '"></textarea>' +
+      '<p class="chat-dialog-status" role="status"></p>' +
+      '<button type="submit" class="chat-send-to-send" disabled>' + esc(L.send) + '</button></form></div>');
+    host.appendChild(dialog);
+    document.body.appendChild(host);
+    var search = dialog.querySelector('.chat-send-to-search');
+    var list = dialog.querySelector('.chat-people-list');
+    var chips = dialog.querySelector('.chat-picked');
+    var note = dialog.querySelector('.chat-send-to-note');
+    var status = dialog.querySelector('.chat-dialog-status');
+    var submit = dialog.querySelector('[type=submit]');
+    var picked = {};  // 'user:3' or 'chat:7' -> name
+    var timer = null;
+    var sending = false;
+
+    function close() { clearTimeout(timer); host.remove(); button.focus(); }
+
+    function renderPicked() {
+      var keys = Object.keys(picked);
+      chips.innerHTML = keys.map(function (key) {
+        return '<span class="chat-chip">' + esc(picked[key]) + '<button type="button" data-unpick="' + key + '" aria-label="' + esc(L.remove) + '">×</button></span>';
+      }).join('');
+      list.querySelectorAll('[data-pick]').forEach(function (row) {
+        row.classList.toggle('chat-person-picked', !!picked[row.dataset.pick]);
+        row.setAttribute('aria-pressed', picked[row.dataset.pick] ? 'true' : 'false');
+      });
+      submit.disabled = sending || !keys.length;
+    }
+
+    function row(key, name, icon, hint) {
+      return '<button type="button" class="chat-person" data-pick="' + key + '" data-name="' + esc(name) + '">' + icon +
+        '<span>' + esc(name) + (hint ? '<small>' + esc(hint) + '</small>' : '') + '</span></button>';
+    }
+
+    function find() {
+      var q = search.value.trim();
+      Promise.all([
+        api('GET', U.users + '?q=' + encodeURIComponent(q) + (permissions ? '&permissions=' + encodeURIComponent(permissions) : '')),
+        state.loaded ? null : loadConversations().catch(function () {})
+      ]).then(function (found) {
+        if (search.value.trim() !== q) return;
+        var groups = conversationList().filter(function (c) {
+          return c.kind === 'group' && c.title.toLowerCase().indexOf(q.toLowerCase()) >= 0;
+        }).slice(0, q ? 10 : 5);
+        list.innerHTML = found[0].users.map(function (u) {
+          return row('user:' + u.id, u.name, personAvatar(u.id, u.name), u.can_open === false ? L.sendToNoAccess : '');
+        }).concat(groups.map(function (c) {
+          return row('chat:' + c.id, c.title, avatar(c.id, c.title));
+        })).join('') || '<p class="chat-empty">' + esc(L.sendToNobody) + '</p>';
+        renderPicked();
+      }).catch(function (e) { status.textContent = e.message; });
+    }
+
+    function sendOne(key, body) {
+      var id = Number(key.split(':')[1]);
+      var chat = key.indexOf('user:') === 0
+        ? api('POST', U.conversations, { user_ids: [id] }).then(function (c) { state.conversations[c.id] = c; return c.id; })
+        : Promise.resolve(id);
+      return chat.then(function (chatId) {
+        return api('POST', path(U.messages, chatId), { body: body });
+      }).then(function (message) {
+        addMessage(message);
+        return message.conversation_id;
+      });
+    }
+
+    search.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(find, 200); });
+    search.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+    dialog.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+    dialog.addEventListener('click', function (e) {
+      if (sending) return;
+      if (e.target === dialog || e.target.closest('.chat-dialog-close')) return close();
+      var choice = e.target.closest('[data-pick]');
+      var chip = e.target.closest('[data-unpick]');
+      if (choice) {
+        if (picked[choice.dataset.pick]) delete picked[choice.dataset.pick];
+        else picked[choice.dataset.pick] = choice.dataset.name;
+      } else if (chip) {
+        delete picked[chip.dataset.unpick];
+      } else return;
+      renderPicked();
+    });
+    dialog.querySelector('form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var keys = Object.keys(picked);
+      if (sending || !keys.length) return;
+      sending = true;
+      status.textContent = '';
+      var body = '[' + escapeMarkdown(title) + '](' + url.replace(/\(/g, '%28').replace(/\)/g, '%29') + ')' +
+        (note.value.trim() ? '\n' + note.value.trim() : '');
+      var names = [];
+      var lastChat = 0;
+      renderPicked();
+      // One at a time; whoever it reached is unpicked, so trying again after an error doesn't send it twice
+      keys.reduce(function (chain, key) {
+        return chain.then(function () { return sendOne(key, body); }).then(function (chatId) {
+          lastChat = chatId;
+          names.push(picked[key]);
+          delete picked[key];
+        });
+      }, Promise.resolve()).then(function () {
+        sendSound();
+        close();
+        showToast({ conversationId: lastChat, title: title, body: fmt(L.sendToSent, { names: names.join(', ') }),
+                    userId: ME, userName: config.userName, brief: true });
+      }).catch(function (error) {
+        sending = false;
+        renderPicked();
+        status.textContent = fmt(L.sendFailed, { reason: error.message });
+      });
+    });
+    find();
+    if (!touch) search.focus();
+  }
+
   // A short note above the message box that goes away on its own
   ChatView.prototype.notice = function (html) {
     var box = this.main.querySelector('.chat-error');
@@ -2341,6 +2476,11 @@
     document.addEventListener('click', function (e) {
       var remind = e.target.closest('.chat-remind-issue');
       if (remind) issueReminder(remind);
+      var sendTo = e.target.closest('.chat-send-to');
+      if (sendTo) {
+        e.preventDefault();
+        sendToDialog(sendTo);
+      }
     });
 
     if ('serviceWorker' in navigator) {

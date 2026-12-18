@@ -69,6 +69,20 @@ To keep the key outside the files folder, set `REDMINE_CHAT_KEY` to 32 random by
 
 The Chat pages in `doc/` are shown in the wiki's staff guide when [redmine_qbo](https://github.com/rickbarrette/redmine_qbo) (2026.12.1 or later) is installed: they register through its `:qbo_docs` hook, with the settings figures they mention through `:qbo_doc_values`. Without redmine_qbo, nothing changes.
 
+## Hook for other plugins: Send to…
+
+Any plugin can put a **Send to…** link on its pages. Where the link should go, call:
+
+```erb
+<%= call_hook(:view_send_to_links, url: thing_path(thing), title: "Thing ##{thing.id}", permissions: [:view_things]) %>
+```
+
+* `url`: the page or document to link to. A path is fine; the message gets the full address.
+* `title`: the link's text in the message.
+* `permissions` (optional): global permissions, any of which opens the page. People with none of them are marked "May not be able to open it" in the dialog, but can still be picked. It's only a hint: your page still has to check who opens it.
+
+The person picks people and group chats, can add a note, and the link is sent as a normal chat message (each person gets it in their direct chat). Nothing is drawn for people without **Use chat**, or when redmine_chat isn't installed. redmine_qbo uses it on estimates, invoices and drafts.
+
 ## Hooks used
 
 * redmine_pwa `:pwa_service_worker_scripts`: chat's push notification script.

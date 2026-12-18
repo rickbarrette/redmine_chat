@@ -527,6 +527,18 @@ a.chat-issue-closed { text-decoration: line-through; }
 .chat-reminder-form input { font-weight: normal; padding: 6px; }
 .chat-reminder-form button[type=submit] { align-self: flex-end; }
 .chat-reminder-existing h4 { margin: 4px 0; font-size: 13px; }
-.chat-overlay { position: fixed; inset: 0; z-index: 1000; display: block; background: transparent; }
+/* Above Redmine's fixed header on phones (z-index 9999), which hid the top of the dialog and its close button */
+.chat-overlay { position: fixed; inset: 0; z-index: 10000; display: block; background: transparent; }
 .chat-overlay .chat-dialog { position: absolute; }
 .chat-remind-issue { margin-left: 6px; }
+
+/* "Send to…" on other plugins' pages (:view_send_to_links) */
+.chat-send-to-what { font-weight: 600; overflow-wrap: anywhere; }
+.chat-send-to-dialog .chat-dialog-box { max-height: 80%; }
+.chat-send-to-dialog .chat-people-list { overflow-y: auto; min-height: 80px; }
+.chat-send-to-dialog .chat-person small { display: block; opacity: .7; }
+.chat-send-to-dialog .chat-send-to-search, .chat-send-to-dialog .chat-send-to-note { width: 100%; box-sizing: border-box; padding: 6px; }
+.chat-send-to-dialog .chat-send-to-send { align-self: flex-end; }
+/* Redmine pulls every icon in a notice box to the left, as its own status icon, and colours it: not this one */
+div.flash .chat-send-to svg.icon-svg.icon-svg { margin-inline: 0; stroke: currentColor; }
+div.flash .chat-send-to { margin-inline-start: 8px; }

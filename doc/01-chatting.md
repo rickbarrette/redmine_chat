@@ -35,6 +35,18 @@ In a group, any member can **Add people** or **Rename** it. **Leave chat** takes
 
 **Discuss in chat** on an issue opens that issue's group chat. The first person to use it starts the chat with the assignee, and anyone after that joins it.
 
+## Sending an estimate, invoice or other page
+
+**Send to…** on an estimate, invoice or draft sends a link to it in chat:
+
+1. Click **Send to…**. On a draft, it's in the **Drafts** list and at the top of the draft when you open it.
+2. Pick one or more people or group chats. Each person gets it in their direct chat with you.
+3. Add a message if you like, then click **Send**.
+
+The link opens the live document, not a copy. *May not be able to open it* under a name means that person probably doesn't have permission; they'd get the message but not the page. Save your changes first: the link shows what was last saved.
+
+A draft's link stops working once the draft is saved to QuickBooks or deleted.
+
 ## Finding a message
 
 Type in the chat list's search box. It finds chats by name and also searches message text (two characters or more). Tap a result to open the chat at that message.
